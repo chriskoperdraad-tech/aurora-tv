@@ -67,7 +67,6 @@ typedef struct {
     lv_obj_t *home_key_checkbox;
     lv_obj_t *virtual_mouse_checkbox;
     lv_obj_t *mute_pc_checkbox;
-    lv_obj_t *grid_dropdown;
 
 #if FEATURE_I18N_LANGUAGE_SETTINGS
     pref_dropdown_string_entry_t lang_entries[LANG_ENTRIES_MAX];
@@ -125,15 +124,6 @@ const lv_fragment_class_t settings_pane_basic_cls = {
     .create_obj_cb = create_obj,
     .instance_size = sizeof(basic_pane_t),
 };
-
-/* Home screen layout as columns × rows (columns come from apps_grid_columns()); the
- * label needs no translation. The grid is rebuilt when Settings closes. */
-static const pref_dropdown_int_entry_t launcher_grid_entries[] = {
-    {"8 × 3", 3, true},
-    {"5 × 2", 2, false},
-    {"3 × 1", 1, false},
-};
-static const int launcher_grid_entries_len = sizeof(launcher_grid_entries) / sizeof(launcher_grid_entries[0]);
 
 static void pane_ctor(lv_fragment_t *self, void *args) {
     basic_pane_t *pane = (basic_pane_t *) self;
@@ -298,12 +288,6 @@ static void create_app(basic_pane_t *pane, lv_obj_t *view) {
     lv_obj_add_event_cb(pane->lang_dropdown, language_changed_cb, LV_EVENT_VALUE_CHANGED, pane);
 #endif
 
-    lv_obj_t *grid_row = pref_focus_row(view, locstr("Game grid"));
-    pane->grid_dropdown = pref_dropdown_int(grid_row, launcher_grid_entries, launcher_grid_entries_len,
-                                            &app_configuration->launcher_grid_rows, NULL);
-    pref_style_inline_control(pane->grid_dropdown);
-    pref_row_bind_control(grid_row, pane->grid_dropdown);
-
     lv_obj_t *reset_btn = lv_btn_create(view);
     pref_style_full_button(reset_btn);
     lv_obj_t *reset_lbl = lv_label_create(reset_btn);
@@ -463,8 +447,6 @@ static void reset_defaults_confirm_cb(lv_event_t *e) {
         sync_checkbox(pane->home_key_checkbox, app_configuration->home_key_to_host);
         sync_checkbox(pane->virtual_mouse_checkbox, app_configuration->virtual_mouse);
         sync_checkbox(pane->mute_pc_checkbox, !app_configuration->localaudio);
-        select_int_entry(pane->grid_dropdown, launcher_grid_entries, launcher_grid_entries_len,
-                         app_configuration->launcher_grid_rows);
     }
     lv_msgbox_close_async(mbox);
 }

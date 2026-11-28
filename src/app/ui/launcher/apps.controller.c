@@ -23,9 +23,19 @@
 #include "ui/common/progress_dialog.h"
 
 #include "lvgl/theme/lv_theme_moonlight_colors.h"
+#include "res.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* One shelf: the grid gets this many fixed-width columns inside a container that scrolls
+ * sideways (lv_gridview only scrolls vertically). Apps past it start a second row. */
+#define SHELF_MAX_COLUMNS 64
+/* The ambient is the cover cropped to 16:9 at this size (the loader keeps 2x), stretched over
+ * the screen with linear filtering: that is the blur. */
+#define AMBIENT_W 32
+#define AMBIENT_H 18
 
 typedef void (*action_cb_t)(apps_fragment_t *controller, lv_obj_t *buttons, uint16_t index);
 
@@ -99,19 +109,21 @@ static void action_cb_pair(apps_fragment_t *controller, lv_obj_t *buttons, uint1
 
 static void update_grid_config(apps_fragment_t *controller);
 
-static int apps_grid_columns(int rows);
+static void applist_item_focused(lv_event_t *event);
 
-static void apps_rebuild_grid(apps_fragment_t *controller);
+static void hero_update(apps_fragment_t *controller, const apploader_item_t *app);
 
-static void open_context_menu(apps_fragment_t *fragment, appitem_viewholder_t *holder);
+static void hero_refresh_focused(apps_fragment_t *controller);
 
-static void context_menu_cancel_cb(lv_event_t *event);
+static void game_page_open(apps_fragment_t *fragment, int app_id);
 
-static void context_menu_click_cb(lv_event_t *event);
+static void game_page_close(apps_fragment_t *fragment);
 
-static void app_detail_dialog(apps_fragment_t *fragment, const apploader_item_t *app);
+static void game_page_action_cb(lv_event_t *event);
 
-static void app_detail_click_cb(lv_event_t *event);
+static void game_page_key_cb(lv_event_t *event);
+
+static void game_page_cancel_cb(lv_event_t *event);
 
 static void set_actions(apps_fragment_t *controller, const char **labels, const action_cb_t *callbacks);
 
@@ -125,7 +137,7 @@ static void set_actions(apps_fragment_t *controller, const char **labels, const 
 static lv_gridview_data_change_t *apps_list_detect_change(const apploader_list_t *old_list,
                                                           const apploader_list_t *new_list, int *num_changes);
 
-static void applist_key_up_to_topbar(lv_event_t *event);
+static void applist_key_preprocess(lv_event_t *event);
 
 static void show_progress(apps_fragment_t *fragment);
 
@@ -176,6 +188,15 @@ static void apps_controller_ctor(lv_fragment_t *self, void *args) {
     controller->uuid = arg->host;
     controller->def_app = arg->def_app;
     controller->apploader = apploader_create(arg->global, &controller->uuid, &controller->apploader_cb, controller);
+    controller->hero_app_id = -1;
+
+    /* Hero title in Figtree 600, much larger than the theme's large font. */
+    lv_ft_info_t info = {.name = "Figtree-600", .mem = res_figtree_600_data, .mem_size = res_figtree_600_size,
+            .style = FT_FONT_STYLE_NORMAL, .weight = LV_DPX(40)};
+    if (lv_ft_font_init(&info)) {
+        controller->hero_font = info.font;
+        controller->hero_font->fallback = lv_theme_get_font_large(NULL);
+    }
 
     appitem_style_init(&controller->appitem_style);
 }
@@ -183,6 +204,10 @@ static void apps_controller_ctor(lv_fragment_t *self, void *args) {
 static void apps_controller_dtor(lv_fragment_t *self) {
     apps_fragment_t *fragment = (apps_fragment_t *) self;
     appitem_style_deinit(&fragment->appitem_style);
+    if (fragment->hero_font != NULL) {
+        lv_ft_font_destroy(fragment->hero_font);
+        fragment->hero_font = NULL;
+    }
     apploader_destroy(fragment->apploader);
     if (fragment->apploader_apps != NULL) {
         apploader_list_free(fragment->apploader_apps);
@@ -196,29 +221,84 @@ static lv_obj_t *apps_view(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_flag(view, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_set_size(view, LV_PCT(100), LV_PCT(100));
     lv_obj_set_scroll_dir(view, LV_DIR_NONE);
-    lv_obj_set_style_bg_color(view, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(view, ml_color_hex(ML_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(view, LV_OPA_COVER, 0);
 
-    lv_obj_t *applist = controller->applist = lv_gridview_create(view);
+    /* Ambient: filled by coverloader_display(); zoomed to cover the view in update_grid_config(). */
+    lv_obj_t *ambient = controller->ambient = lv_img_create(view);
+    lv_obj_clear_flag(ambient, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_img_set_antialias(ambient, true);
+    lv_obj_center(ambient);
+
+    /* Holds the ambient down to a dark backdrop that white text and the covers read over. */
+    lv_obj_t *scrim = controller->scrim = lv_obj_create(view);
+    lv_obj_remove_style_all(scrim);
+    lv_obj_clear_flag(scrim, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(scrim, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(scrim, ml_color_hex(ML_COLOR_BG), 0);
+    lv_obj_set_style_bg_opa(scrim, LV_OPA_70, 0);
+
+    lv_obj_t *hero = controller->hero = lv_obj_create(view);
+    lv_obj_remove_style_all(hero);
+    lv_obj_clear_flag(hero, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_width(hero, LV_PCT(80));
+    lv_obj_set_height(hero, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(hero, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(hero, LV_DPX(6), 0);
+    lv_obj_align(hero, LV_ALIGN_TOP_LEFT, LV_DPX(40), LV_DPX(32));
+
+    lv_obj_t *hero_title = controller->hero_title = lv_label_create(hero);
+    lv_obj_set_width(hero_title, LV_PCT(100));
+    lv_label_set_long_mode(hero_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(hero_title, controller->hero_font != NULL ? controller->hero_font
+                                                                          : lv_theme_get_font_large(hero), 0);
+    lv_obj_set_style_text_color(hero_title, ml_color_hex(ML_COLOR_TEXT), 0);
+    lv_label_set_text(hero_title, "");
+
+    lv_obj_t *hero_facts = controller->hero_facts = lv_label_create(hero);
+    lv_obj_set_style_text_font(hero_facts, lv_theme_get_font_normal(hero), 0);
+    lv_obj_set_style_text_color(hero_facts, ml_color_hex(ML_COLOR_PRIMARY), 0);
+    lv_label_set_text(hero_facts, "");
+
+    lv_obj_t *hero_hint = controller->hero_hint = lv_label_create(hero);
+    lv_obj_set_style_text_font(hero_hint, lv_theme_get_font_normal(hero), 0);
+    lv_obj_set_style_text_color(hero_hint, ml_color_hex(ML_COLOR_TEXT_MUTED), 0);
+    lv_label_set_text(hero_hint, "");
+
+    /* The shelf scrolls sideways; the grid inside is as wide as all its columns. */
+    lv_obj_t *shelf = controller->shelf = lv_obj_create(view);
+    lv_obj_remove_style_all(shelf);
+    lv_obj_add_flag(shelf, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(shelf, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLL_WITH_ARROW | LV_OBJ_FLAG_SCROLL_ELASTIC);
+    lv_obj_set_scroll_dir(shelf, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(shelf, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_width(shelf, LV_PCT(100));
+    lv_obj_align(shelf, LV_ALIGN_BOTTOM_LEFT, 0, -LV_DPX(24));
+
+    lv_obj_t *applist = controller->applist = lv_gridview_create(shelf);
     lv_obj_add_flag(applist, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_set_scroll_dir(applist, LV_DIR_VER);
     lv_obj_clear_flag(applist, LV_OBJ_FLAG_SCROLL_WITH_ARROW);
     lv_obj_set_scrollbar_mode(applist, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_style_pad_hor(applist, lv_dpx(24), 0);
-    lv_obj_set_style_pad_ver(applist, lv_dpx(16), 0);
-    lv_obj_set_style_pad_gap(applist, lv_dpx(12), 0);
+    lv_obj_set_style_pad_hor(applist, LV_DPX(40), 0);
+    lv_obj_set_style_pad_ver(applist, LV_DPX(12), 0);
+    lv_obj_set_style_pad_gap(applist, LV_DPX(16), 0);
     lv_obj_set_style_radius(applist, 0, 0);
     lv_obj_set_style_border_side(applist, LV_BORDER_SIDE_NONE, 0);
     lv_obj_set_style_bg_opa(applist, LV_OPA_TRANSP, 0);
     lv_obj_set_style_anim_time(applist, 220, 0);
-    lv_obj_set_size(applist, LV_PCT(100), LV_PCT(100));
-    lv_obj_align(applist, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_align(applist, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_gridview_set_key_focus_clamp(applist, true);
     lv_obj_update_layout(applist);
 
     lv_gridview_set_adapter(applist, &apps_adapter);
-    lv_obj_t *appload = controller->appload = lv_spinner_create(view, 1000, 60);
     launcher_fragment_t *parent_controller = (launcher_fragment_t *) lv_fragment_get_parent(&controller->base);
+    /* The launcher only collects group objects that are direct children of this view. */
+    if (lv_obj_get_group(applist) != NULL) {
+        lv_group_remove_obj(applist);
+    }
+    lv_group_add_obj(parent_controller->detail_group, applist);
+    lv_obj_t *appload = controller->appload = lv_spinner_create(view, 1000, 60);
     lv_group_add_obj(parent_controller->detail_group, appload);
     lv_obj_add_flag(appload, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_set_size(appload, lv_dpx(60), lv_dpx(60));
@@ -271,7 +351,8 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
     lv_obj_add_event_cb(applist, applist_focus_enter, LV_EVENT_FOCUSED, controller);
     lv_obj_add_event_cb(applist, applist_focus_leave, LV_EVENT_DEFOCUSED, controller);
     lv_obj_add_event_cb(applist, applist_focus_leave, LV_EVENT_LEAVE, controller);
-    lv_obj_add_event_cb(applist, applist_key_up_to_topbar, LV_EVENT_KEY | LV_EVENT_PREPROCESS, controller);
+    lv_obj_add_event_cb(applist, applist_item_focused, LV_EVENT_FOCUSED, controller);
+    lv_obj_add_event_cb(applist, applist_key_preprocess, LV_EVENT_KEY | LV_EVENT_PREPROCESS, controller);
     lv_obj_add_event_cb(controller->actions, actions_click_cb, LV_EVENT_VALUE_CHANGED, controller);
 
     update_grid_config(controller);
@@ -286,7 +367,7 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
     }
     current_instance = controller;
     if (controller->apploader_apps != NULL) {
-        /* View recreated by apps_rebuild_grid(): the fragment kept its list, so show it
+        /* View recreated while the fragment kept its list: show it
          * while the reload runs. update_view_state() leaves LOADING-with-a-list alone,
          * which would otherwise keep an empty grid under the spinner and error panel. */
         lv_gridview_set_data(controller->applist, controller->apploader_apps);
@@ -298,6 +379,7 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
 static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     LV_UNUSED(obj);
     apps_fragment_t *fragment = (apps_fragment_t *) self;
+    game_page_close(fragment);
     apploader_cancel(fragment->apploader);
     fragment->def_app = 0;
 }
@@ -307,9 +389,8 @@ static void update_grid_config(apps_fragment_t *controller) {
     if (!applist) {
         return;
     }
-    lv_obj_t *view = lv_obj_get_parent(applist);
+    lv_obj_t *view = lv_obj_get_parent(controller->shelf);
     lv_obj_update_layout(view);
-    lv_obj_update_layout(applist);
     lv_coord_t view_w = lv_obj_get_width(view);
     lv_coord_t view_h = lv_obj_get_height(view);
     if (view_w <= 0) {
@@ -318,81 +399,42 @@ static void update_grid_config(apps_fragment_t *controller) {
     if (view_h <= 0) {
         view_h = lv_disp_get_ver_res(NULL);
     }
-    const int row_count = app_configuration->launcher_grid_rows;
-    const int col_count = apps_grid_columns(row_count);
     lv_coord_t pad_l = lv_obj_get_style_pad_left(applist, 0);
     lv_coord_t pad_r = lv_obj_get_style_pad_right(applist, 0);
     lv_coord_t pad_t = lv_obj_get_style_pad_top(applist, 0);
     lv_coord_t pad_b = lv_obj_get_style_pad_bottom(applist, 0);
     lv_coord_t gap_col = lv_obj_get_style_pad_column(applist, 0);
-    lv_coord_t gap_row = lv_obj_get_style_pad_row(applist, 0);
 
-    /* Fit row_count rows exactly into the visible height, so one page of the grid
-     * always shows whole rows whatever layout is selected. */
-    lv_coord_t row_height = (view_h - pad_t - pad_b - gap_row * (row_count - 1)) / row_count;
-    if (row_height < LV_DPX(40)) {
-        row_height = LV_MAX(LV_DPX(40), view_h / row_count);
-    }
-
-    /* Cover art assets are 600x800 (3:4, width:height). Derive the item *width*
-     * from the row height instead of stretching the height to fill a square
-     * column, so tiles match the source aspect without changing row height.
-     * Columns are laid out as equal fr tracks by lv_gridview (see update_col_dsc
-     * in lv_gridview.c) with LV_GRID_ALIGN_CENTER, so a narrower item is simply
-     * centered within its track -- this is what gives the covers extra
-     * horizontal breathing room, no explicit gap tweak needed. */
-    lv_coord_t col_width = row_height * 600 / 800;
-    lv_coord_t max_col_width = (view_w - pad_l - pad_r - gap_col * (col_count - 1)) / col_count;
-    if (col_width > max_col_width) {
-        col_width = max_col_width;
-    }
+    /* Covers take a bit under half the height, at the 3:4 shape of the cover art (600 × 800). */
+    lv_coord_t item_height = view_h * 44 / 100;
+    lv_coord_t col_width = item_height * 600 / 800;
     if (col_width < LV_DPX(40)) {
         col_width = LV_DPX(40);
+        item_height = col_width * 800 / 600;
     }
-    /* When the width cap wins (3 × 1 at 1080p gives 592 px instead of 672), shrink the
-     * tile back to 3:4 instead of letterboxing the cover inside a tall tile.
-     * LV_GRID_ALIGN_CENTER centers it in the row. */
-    lv_coord_t item_height = LV_MIN(row_height, col_width * 800 / 600);
+    /* lv_coord_t is 16-bit: keep the grid's total width well inside it. */
+    int col_count = SHELF_MAX_COLUMNS;
+    while (col_count > 8 && (int32_t) pad_l + pad_r + (int32_t) col_count * (col_width + gap_col) > 30000) {
+        col_count--;
+    }
     controller->col_count = col_count;
     controller->col_width = col_width;
     controller->col_height = item_height;
-    lv_obj_set_size(applist, LV_PCT(100), LV_PCT(100));
-    lv_gridview_set_config(applist, col_count, row_height, LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_CENTER);
+
+    lv_coord_t grid_w = (lv_coord_t) (pad_l + pad_r + col_count * col_width + (col_count - 1) * gap_col);
+    lv_coord_t grid_h = (lv_coord_t) (pad_t + pad_b + item_height);
+    lv_obj_set_size(applist, grid_w, grid_h);
+    lv_obj_set_height(controller->shelf, grid_h);
+    lv_gridview_set_config(applist, col_count, item_height, LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_CENTER);
+
+    /* Zoom the ambient (AMBIENT_W × AMBIENT_H) until it covers the whole view. */
+    uint32_t zoom_w = (uint32_t) view_w * LV_IMG_ZOOM_NONE / AMBIENT_W + 1;
+    uint32_t zoom_h = (uint32_t) view_h * LV_IMG_ZOOM_NONE / AMBIENT_H + 1;
+    uint32_t zoom = LV_MAX(zoom_w, zoom_h);
+    lv_img_set_zoom(controller->ambient, (uint16_t) LV_MIN(zoom, 65535));
 
     controller->appitem_style.defcover_src.header.w = col_width;
     controller->appitem_style.defcover_src.header.h = item_height;
-}
-
-/* Columns for each row count (Settings > Game grid; keep the labels in basic.pane.c in
- * sync). 8 × 3 is the original layout. 5 and 3 are the column counts whose 3:4 covers
- * come closest to filling a 16:9 screen at 2 and 1 rows. */
-static int apps_grid_columns(int rows) {
-    switch (rows) {
-        case 1:
-            return 3;
-        case 2:
-            return 5;
-        default:
-            return 8;
-    }
-}
-
-/* lv_gridview cannot change its column count in place (clear_rows() skips the last
- * bound row and never recycles the focused item, so those keep their old grid cells),
- * and appitem_view() sizes each tile only once. Recreate the whole view instead; the
- * fragment keeps its app list and show_ok() restores the focused game. */
-static void apps_rebuild_grid(apps_fragment_t *controller) {
-    launcher_fragment_t *launcher = (launcher_fragment_t *) lv_fragment_get_parent(&controller->base);
-    int focused = lv_gridview_get_focused_index(controller->applist);
-    if (focused >= 0) {
-        controller->focus_backup = focused;
-    }
-    /* This runs after Settings closed and gave focus back to the top bar. Deleting the
-     * old view can focus the spinner in detail_group, and the launcher's FOCUSED handler
-     * would then pull input down to the grid. */
-    launcher->detail_changing = true;
-    lv_fragment_recreate_obj(&controller->base);
-    launcher->detail_changing = false;
 }
 
 static void on_destroy_view(lv_fragment_t *self, lv_obj_t *view) {
@@ -411,12 +453,6 @@ static bool on_event(lv_fragment_t *self, int code, void *userdata) {
         case USER_SIZE_CHANGED: {
             update_grid_config(controller);
             lv_gridview_rebind(controller->applist);
-            break;
-        }
-        case USER_LAUNCHER_GRID_CHANGED: {
-            if (controller->col_count != apps_grid_columns(app_configuration->launcher_grid_rows)) {
-                apps_rebuild_grid(controller);
-            }
             break;
         }
         case USER_SHOW_HIDDEN_APPS: {
@@ -671,6 +707,7 @@ static void appload_loaded(apploader_list_t *apps, void *userdata) {
         free(changes);
     }
     update_view_state(fragment);
+    hero_refresh_focused(fragment);
 
     if (fragment->def_app > 0 && !fragment->def_app_launched) {
         fragment->def_app_launched = true;
@@ -717,7 +754,9 @@ static void appitem_bind(apps_fragment_t *controller, lv_obj_t *item, apploader_
     } else {
         lv_obj_add_flag(holder->play_indicator, LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_set_style_opa(item, app->hidden ? LV_OPA_50 : LV_OPA_COVER, 0);
+    /* Neighbours recede, the focused cover is lit (Nightjar on TV). */
+    lv_obj_set_style_opa(item, app->hidden ? LV_OPA_30 : LV_OPA_60, 0);
+    lv_obj_set_style_opa(item, app->hidden ? LV_OPA_50 : LV_OPA_COVER, LV_STATE_FOCUS_KEY);
     holder->app_id = app->base.id;
 }
 
@@ -732,7 +771,7 @@ static void item_click_cb(lv_event_t *event) {
     int current_app = pcmanager_server_current_app(pcmanager, &controller->uuid);
     if (current_app != 0) {
         if (holder->app_id == current_app) {
-            open_context_menu(controller, holder);
+            game_page_open(controller, holder->app_id);
         }
         return;
     }
@@ -749,7 +788,7 @@ static void item_longpress_cb(lv_event_t *event) {
         return;
     }
     lv_event_send(target, LV_EVENT_RELEASED, lv_event_get_indev(event));
-    open_context_menu(controller, (appitem_viewholder_t *) lv_obj_get_user_data(target));
+    game_page_open(controller, ((appitem_viewholder_t *) lv_obj_get_user_data(target))->app_id);
 }
 
 static void launcher_launch_game(apps_fragment_t *controller, const apploader_item_t *app) {
@@ -782,9 +821,9 @@ static void launcher_quit_game(apps_fragment_t *controller) {
 }
 
 static int adapter_item_count(lv_obj_t *grid, void *data) {
-    if (data == NULL) { return 0; }
     apps_fragment_t *controller = lv_obj_get_user_data(grid);
-    return apps_raw_visible_count(controller, data);
+    controller->item_count = data == NULL ? 0 : apps_raw_visible_count(controller, data);
+    return controller->item_count;
 }
 
 static lv_obj_t *adapter_create_view(lv_obj_t *parent) {
@@ -884,93 +923,227 @@ static void action_cb_pair(apps_fragment_t *controller, lv_obj_t *buttons, uint1
     pair_dialog_open(&controller->uuid);
 }
 
-static void open_context_menu(apps_fragment_t *fragment, appitem_viewholder_t *holder) {
-    const apploader_item_t *app = apploader_list_item_by_id(fragment->apploader_apps, holder->app_id);
-    assert(app != NULL);
-    lv_obj_t *msgbox = lv_msgbox_create(NULL, app->base.name, NULL, NULL, false);
-    lv_obj_set_user_data(msgbox, (void *) holder);
-    lv_obj_t *content = lv_msgbox_get_content(msgbox);
-    lv_obj_add_flag(content, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
+#define GAME_PAGE_PLAY 1
+#define GAME_PAGE_QUIT 2
+#define GAME_PAGE_FAV 3
+#define GAME_PAGE_HIDE 4
 
-    lv_obj_add_event_cb(content, context_menu_cancel_cb, LV_EVENT_CANCEL, fragment);
-    lv_obj_add_event_cb(content, context_menu_click_cb, LV_EVENT_SHORT_CLICKED, fragment);
-
-    int currentId = pcmanager_server_current_app(pcmanager, &fragment->uuid);
-    if (!currentId || currentId == app->base.id) {
-        lv_obj_t *start_btn = lv_list_add_btn(content, NULL,
-                                              currentId == app->base.id ? locstr("Resume streaming")
-                                                                        : locstr("Start streaming"));
-        lv_obj_add_flag(start_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-        lv_obj_set_user_data(start_btn, launcher_launch_game);
+static lv_obj_t *game_page_button(apps_fragment_t *fragment, lv_obj_t *row, const char *text, int action,
+                                  bool primary) {
+    lv_obj_t *btn = lv_btn_create(row);
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_height(btn, LV_DPX(48));
+    lv_obj_set_style_pad_hor(btn, LV_DPX(24), 0);
+    lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
+    if (primary) {
+        /* The one amber control on the page; its focus ring is white (Nightjar). */
+        lv_obj_set_style_bg_color(btn, ml_color_hex(ML_COLOR_PRIMARY), 0);
+        lv_obj_set_style_bg_color(btn, ml_color_hex(ML_COLOR_PRIMARY), LV_STATE_FOCUSED);
+        lv_obj_set_style_text_color(btn, ml_color_hex(ML_COLOR_ON_ACCENT), 0);
+        lv_obj_set_style_outline_color(btn, lv_color_white(), LV_STATE_FOCUS_KEY);
     }
-
-    if (currentId) {
-        lv_obj_t *quit_btn = lv_list_add_btn(content, NULL, locstr("Stop streaming"));
-        lv_obj_add_flag(quit_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-        lv_obj_set_user_data(quit_btn, launcher_quit_game);
+    lv_obj_t *label = lv_label_create(btn);
+    lv_label_set_text(label, text);
+    if (primary) {
+        lv_obj_set_style_text_color(label, ml_color_hex(ML_COLOR_ON_ACCENT), 0);
     }
-    lv_obj_t *fav_btn = lv_list_add_btn(content, NULL, app->fav ? locstr("Unstar") : locstr("Star"));
-    lv_obj_add_flag(fav_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(fav_btn, launcher_toggle_fav);
-
-    lv_obj_t *hide_btn = lv_list_add_btn(content, NULL, app->hidden ? locstr("Unhide") : locstr("Hide"));
-    lv_obj_add_flag(hide_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(hide_btn, launcher_toggle_hidden);
-
-    lv_obj_t *info_btn = lv_list_add_btn(content, NULL, locstr("Info"));
-    lv_obj_add_flag(info_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(info_btn, app_detail_dialog);
-
-    lv_obj_t *cancel_btn = lv_list_add_btn(content, NULL, locstr("Cancel"));
-    lv_obj_add_flag(cancel_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_center(msgbox);
-}
-
-static void context_menu_cancel_cb(lv_event_t *e) {
-    lv_obj_t *target = lv_event_get_target(e);
-    if (target->parent != lv_event_get_current_target(e)) { return; }
-    lv_msgbox_close(lv_event_get_current_target(e)->parent);
-}
-
-static void context_menu_click_cb(lv_event_t *e) {
-    lv_obj_t *target = lv_event_get_target(e);
-    lv_obj_t *current_target = lv_event_get_current_target(e);
-    if (target->parent != current_target) { return; }
-    lv_obj_t *mbox = lv_event_get_current_target(e)->parent;
-    apps_fragment_t *self = lv_event_get_user_data(e);
-    appitem_viewholder_t *holder = lv_obj_get_user_data(mbox);
-    const apploader_item_t *app = apploader_list_item_by_id(self->apploader_apps, holder->app_id);
-    assert(app != NULL);
-    if (lv_obj_get_user_data(target) == launcher_quit_game) {
-        launcher_quit_game(self);
-    } else if (lv_obj_get_user_data(target) == launcher_launch_game) {
-        launcher_launch_game(self, app);
-    } else if (lv_obj_get_user_data(target) == launcher_toggle_fav) {
-        launcher_toggle_fav(self, app);
-    } else if (lv_obj_get_user_data(target) == launcher_toggle_hidden) {
-        launcher_toggle_hidden(self, app);
-    } else if (lv_obj_get_user_data(target) == app_detail_dialog) {
-        app_detail_dialog(self, app);
+    lv_obj_center(label);
+    lv_obj_set_user_data(btn, (void *) (intptr_t) action);
+    /* SHORT_CLICKED, not CLICKED: the release of the long press that opened this page
+     * lands on the first button, and must not start the game. */
+    lv_obj_add_event_cb(btn, game_page_action_cb, LV_EVENT_SHORT_CLICKED, fragment);
+    if (lv_obj_get_group(btn) != NULL) {
+        lv_group_remove_obj(btn);
     }
-    lv_msgbox_close_async(mbox);
+    lv_group_add_obj(fragment->game_page_group, btn);
+    return btn;
 }
 
-static void app_detail_dialog(apps_fragment_t *fragment, const apploader_item_t *app) {
-    LV_UNUSED(fragment);
-    static const char *btn_txts[] = {translatable("OK"), ""};
-    lv_obj_t *msgbox = lv_msgbox_create_i18n(NULL, app->base.name, "text", btn_txts, false);
-    lv_obj_t *msgobj = lv_msgbox_get_text(msgbox);
-    lv_label_set_text_fmt(msgobj,
-                          locstr("ID: %d\n"
-                                 "Support HDR: %s"),
-                          app->base.id, app->base.hdr ? locstr("Yes") : locstr("No"));
-    lv_obj_center(msgbox);
-    lv_obj_add_event_cb(msgbox, app_detail_click_cb, LV_EVENT_CLICKED, NULL);
+/* Nightjar's game page on TV: the cover large on the left, title and facts beside it, then
+ * Play or Resume in amber and the quieter actions. Back returns to the same cover. */
+static void game_page_open(apps_fragment_t *fragment, int app_id) {
+    const apploader_item_t *app = fragment->apploader_apps != NULL
+                                  ? apploader_list_item_by_id(fragment->apploader_apps, app_id) : NULL;
+    if (app == NULL) {
+        return;
+    }
+    game_page_close(fragment);
+    fragment->game_page_app_id = app_id;
+
+    const lv_coord_t hor = lv_disp_get_hor_res(NULL), ver = lv_disp_get_ver_res(NULL);
+    lv_obj_t *page = fragment->game_page = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(page);
+    lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
+    lv_obj_add_flag(page, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(page, ml_color_hex(ML_COLOR_BG), 0);
+    lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
+    lv_obj_add_event_cb(page, game_page_key_cb, LV_EVENT_KEY, fragment);
+    lv_obj_add_event_cb(page, game_page_cancel_cb, LV_EVENT_CANCEL, fragment);
+
+    lv_obj_t *ambient = lv_img_create(page);
+    lv_obj_clear_flag(ambient, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_img_set_antialias(ambient, true);
+    uint32_t zoom = LV_MAX((uint32_t) hor * LV_IMG_ZOOM_NONE / AMBIENT_W,
+                           (uint32_t) ver * LV_IMG_ZOOM_NONE / AMBIENT_H) + 1;
+    lv_img_set_zoom(ambient, (uint16_t) LV_MIN(zoom, 65535));
+    lv_obj_center(ambient);
+    coverloader_display(fragment->coverloader, &fragment->uuid, app_id, ambient, AMBIENT_W, AMBIENT_H);
+
+    lv_obj_t *scrim = lv_obj_create(page);
+    lv_obj_remove_style_all(scrim);
+    lv_obj_clear_flag(scrim, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(scrim, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(scrim, ml_color_hex(ML_COLOR_BG), 0);
+    lv_obj_set_style_bg_opa(scrim, LV_OPA_60, 0);
+
+    const lv_coord_t cover_h = ver * 56 / 100, cover_w = cover_h * 600 / 800;
+    const lv_coord_t cover_x = hor * 7 / 100;
+    lv_obj_t *cover = lv_img_create(page);
+    lv_obj_clear_flag(cover, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(cover, cover_w, cover_h);
+    lv_obj_set_style_bg_color(cover, ml_color_hex(ML_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+    lv_obj_align(cover, LV_ALIGN_LEFT_MID, cover_x, 0);
+    coverloader_display(fragment->coverloader, &fragment->uuid, app_id, cover, cover_w, cover_h);
+
+    const lv_coord_t info_x = cover_x + cover_w + hor * 4 / 100;
+    lv_obj_t *info = lv_obj_create(page);
+    lv_obj_remove_style_all(info);
+    lv_obj_add_flag(info, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(info, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(info, hor - info_x - hor * 6 / 100, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(info, LV_DPX(10), 0);
+    lv_obj_align(info, LV_ALIGN_LEFT_MID, info_x, 0);
+
+    int current_id = pcmanager_server_current_app(pcmanager, &fragment->uuid);
+    const bool running = current_id == app_id;
+    char facts[128] = "";
+    int used = 0;
+    if (running) {
+        used += snprintf(facts + used, sizeof(facts) - used, "%s", locstr("Running"));
+    } else if (current_id != 0) {
+        used += snprintf(facts + used, sizeof(facts) - used, "%s", locstr("Another game is running"));
+    }
+    if (app->fav && used < (int) sizeof(facts)) {
+        used += snprintf(facts + used, sizeof(facts) - used, "%s%s", used ? "  ·  " : "", locstr("Favourite"));
+    }
+    if (app->base.hdr && used < (int) sizeof(facts)) {
+        snprintf(facts + used, sizeof(facts) - used, "%s%s", used ? "  ·  " : "", "HDR");
+    }
+    lv_obj_t *facts_label = lv_label_create(info);
+    lv_obj_set_style_text_font(facts_label, lv_theme_get_font_normal(info), 0);
+    lv_obj_set_style_text_color(facts_label, ml_color_hex(ML_COLOR_PRIMARY), 0);
+    lv_label_set_text(facts_label, facts);
+
+    lv_obj_t *title = lv_label_create(info);
+    lv_obj_set_width(title, LV_PCT(100));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(title, fragment->hero_font != NULL ? fragment->hero_font
+                                                                   : lv_theme_get_font_large(info), 0);
+    lv_obj_set_style_text_color(title, ml_color_hex(ML_COLOR_TEXT), 0);
+    lv_label_set_text(title, app->base.name);
+
+    lv_obj_t *row = lv_obj_create(info);
+    lv_obj_remove_style_all(row);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_gap(row, LV_DPX(14), 0);
+    /* Room for the focus ring of the buttons. */
+    lv_obj_set_style_pad_all(row, LV_DPX(8), 0);
+    lv_obj_set_style_pad_top(row, LV_DPX(20), 0);
+
+    fragment->game_page_group = lv_group_create();
+    lv_group_set_wrap(fragment->game_page_group, false);
+    lv_obj_t *first = NULL;
+    if (current_id == 0 || running) {
+        first = game_page_button(fragment, row, running ? locstr("Resume") : locstr("Play"), GAME_PAGE_PLAY, true);
+    }
+    if (current_id != 0) {
+        lv_obj_t *quit = game_page_button(fragment, row, locstr("Quit game"), GAME_PAGE_QUIT, false);
+        if (first == NULL) {
+            first = quit;
+        }
+    }
+    game_page_button(fragment, row, app->fav ? locstr("Remove favourite") : locstr("Favourite"), GAME_PAGE_FAV,
+                     false);
+    game_page_button(fragment, row, app->hidden ? locstr("Show") : locstr("Hide"), GAME_PAGE_HIDE, false);
+
+    app_input_push_modal_group(&fragment->global->ui.input, fragment->game_page_group);
+    if (first != NULL) {
+        lv_group_focus_obj(first);
+        lv_obj_add_state(first, LV_STATE_FOCUS_KEY);
+    }
 }
 
-static void app_detail_click_cb(lv_event_t *event) {
-    lv_msgbox_close(lv_event_get_current_target(event));
+static void game_page_close(apps_fragment_t *fragment) {
+    if (fragment->game_page == NULL) {
+        return;
+    }
+    lv_obj_t *page = fragment->game_page;
+    fragment->game_page = NULL;
+    if (fragment->game_page_group != NULL) {
+        app_input_remove_modal_group(&fragment->global->ui.input, fragment->game_page_group);
+        lv_group_del(fragment->game_page_group);
+        fragment->game_page_group = NULL;
+    }
+    /* Often called from one of its own buttons' events. */
+    lv_obj_del_async(page);
+}
+
+static void game_page_action_cb(lv_event_t *event) {
+    apps_fragment_t *fragment = lv_event_get_user_data(event);
+    lv_obj_t *btn = lv_event_get_current_target(event);
+    const int action = (int) (intptr_t) lv_obj_get_user_data(btn);
+    const int app_id = fragment->game_page_app_id;
+    game_page_close(fragment);
+    const apploader_item_t *app = fragment->apploader_apps != NULL
+                                  ? apploader_list_item_by_id(fragment->apploader_apps, app_id) : NULL;
+    if (app == NULL) {
+        return;
+    }
+    switch (action) {
+        case GAME_PAGE_PLAY:
+            launcher_launch_game(fragment, app);
+            break;
+        case GAME_PAGE_QUIT:
+            launcher_quit_game(fragment);
+            break;
+        case GAME_PAGE_FAV:
+            launcher_toggle_fav(fragment, app);
+            break;
+        case GAME_PAGE_HIDE:
+            launcher_toggle_hidden(fragment, app);
+            break;
+        default:
+            break;
+    }
+}
+
+static void game_page_key_cb(lv_event_t *event) {
+    apps_fragment_t *fragment = lv_event_get_user_data(event);
+    if (fragment->game_page_group == NULL) {
+        return;
+    }
+    switch (lv_event_get_key(event)) {
+        case LV_KEY_LEFT:
+        case LV_KEY_UP:
+            lv_group_focus_prev(fragment->game_page_group);
+            break;
+        case LV_KEY_RIGHT:
+        case LV_KEY_DOWN:
+            lv_group_focus_next(fragment->game_page_group);
+            break;
+        default:
+            break;
+    }
+}
+
+static void game_page_cancel_cb(lv_event_t *event) {
+    game_page_close(lv_event_get_user_data(event));
 }
 
 static void set_actions(apps_fragment_t *controller, const char **labels, const action_cb_t *callbacks) {
@@ -1042,16 +1215,99 @@ void apps_focus_rail(apps_fragment_t *controller) {
     gridview_focus_with_key_state(controller->applist, idx);
 }
 
-static void applist_key_up_to_topbar(lv_event_t *event) {
-    if (lv_event_get_code(event) != LV_EVENT_KEY || lv_event_get_key(event) != LV_KEY_UP) {
+static void applist_key_preprocess(lv_event_t *event) {
+    if (lv_event_get_code(event) != LV_EVENT_KEY) {
         return;
     }
     apps_fragment_t *controller = lv_event_get_user_data(event);
     int idx = lv_gridview_get_focused_index(controller->applist);
-    if (idx < 0 || idx >= controller->col_count) {
+    switch (lv_event_get_key(event)) {
+        case LV_KEY_UP: {
+            if (idx < 0 || idx >= controller->col_count) {
+                return;
+            }
+            launcher_fragment_t *launcher = (launcher_fragment_t *) lv_fragment_get_parent(&controller->base);
+            launcher_restore_nav_focus(launcher);
+            lv_event_stop_processing(event);
+            break;
+        }
+        case LV_KEY_DOWN: {
+            /* One shelf: the grid would clamp Down to the last cover. Stay put instead. */
+            if (idx >= 0 && idx + controller->col_count >= controller->item_count) {
+                lv_event_stop_processing(event);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void applist_item_focused(lv_event_t *event) {
+    apps_fragment_t *controller = lv_event_get_user_data(event);
+    lv_obj_t *target = lv_event_get_target(event);
+    if (target == controller->applist || lv_obj_get_parent(target) != controller->applist) {
         return;
     }
-    launcher_fragment_t *launcher = (launcher_fragment_t *) lv_fragment_get_parent(&controller->base);
-    launcher_restore_nav_focus(launcher);
-    lv_event_stop_processing(event);
+    appitem_viewholder_t *holder = lv_obj_get_user_data(target);
+    if (holder == NULL || controller->apploader_apps == NULL) {
+        return;
+    }
+    hero_update(controller, apploader_list_item_by_id(controller->apploader_apps, holder->app_id));
+}
+
+static void hero_refresh_focused(apps_fragment_t *controller) {
+    if (controller->apploader_apps == NULL || controller->item_count <= 0) {
+        hero_update(controller, NULL);
+        return;
+    }
+    int idx = lv_gridview_get_focused_index(controller->applist);
+    if (idx < 0) {
+        idx = controller->focus_backup >= 0 ? controller->focus_backup : 0;
+    }
+    if (idx >= controller->item_count) {
+        idx = 0;
+    }
+    hero_update(controller, &controller->apploader_apps->items[idx]);
+}
+
+/* Title, one line of facts and what OK does, for the focused game; the ambient follows it. */
+static void hero_update(apps_fragment_t *controller, const apploader_item_t *app) {
+    if (controller->hero_title == NULL) {
+        return;
+    }
+    if (app == NULL) {
+        lv_label_set_text(controller->hero_title, "");
+        lv_label_set_text(controller->hero_facts, "");
+        lv_label_set_text(controller->hero_hint, "");
+        return;
+    }
+    lv_label_set_text(controller->hero_title, app->base.name);
+
+    int current_id = pcmanager_server_current_app(pcmanager, &controller->uuid);
+    const bool running = current_id == app->base.id;
+    char facts[128] = "";
+    int used = 0;
+    if (running) {
+        used += snprintf(facts + used, sizeof(facts) - used, "%s", locstr("Running"));
+    }
+    if (app->fav && used < (int) sizeof(facts)) {
+        used += snprintf(facts + used, sizeof(facts) - used, "%s%s", used ? "  ·  " : "", locstr("Favourite"));
+    }
+    if (app->base.hdr && used < (int) sizeof(facts)) {
+        snprintf(facts + used, sizeof(facts) - used, "%s%s", used ? "  ·  " : "", "HDR");
+    }
+    lv_label_set_text(controller->hero_facts, facts);
+
+    char hint[160];
+    const char *ok = running ? locstr("OK: Resume")
+                             : current_id != 0 ? locstr("Another game is running") : locstr("OK: Play");
+    snprintf(hint, sizeof(hint), "%s      %s", ok, locstr("Hold OK: More"));
+    lv_label_set_text(controller->hero_hint, hint);
+
+    if (controller->hero_app_id != app->base.id) {
+        controller->hero_app_id = app->base.id;
+        coverloader_display(controller->coverloader, &controller->uuid, app->base.id, controller->ambient,
+                            AMBIENT_W, AMBIENT_H);
+    }
 }

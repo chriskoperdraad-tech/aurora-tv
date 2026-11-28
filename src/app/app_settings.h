@@ -45,11 +45,6 @@ enum {
  */
 #define SURROUND_51_PCM 1
 
-/** Home screen game grid rows; the column count comes from apps_grid_columns(). */
-#define LAUNCHER_GRID_ROWS_MIN 1
-#define LAUNCHER_GRID_ROWS_MAX 3
-#define LAUNCHER_GRID_ROWS_DEFAULT 3
-
 typedef struct app_settings_t {
     STREAM_CONFIGURATION stream;
     int debug_level;
@@ -101,7 +96,6 @@ typedef struct app_settings_t {
      */
     bool game_mode;
     /** Home screen game grid rows (LAUNCHER_GRID_ROWS_MIN..MAX). Fewer rows mean larger covers. */
-    int launcher_grid_rows;
     char *conf_dir;
     char *ini_path;
     char *condb_path;

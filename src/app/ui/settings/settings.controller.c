@@ -286,8 +286,6 @@ static void on_destroy_view(lv_fragment_t *self, lv_obj_t *view) {
     }
     settings_save(app_configuration);
     settings_apply_locale_if_needed(controller);
-    /* Rebuilds the home grid once, and only if Game grid (or a reset) changed its layout. */
-    bus_pushevent(USER_LAUNCHER_GRID_CHANGED, NULL, NULL);
 
     if (controller->launcher_host) {
         settings_close_pane_popup(controller);

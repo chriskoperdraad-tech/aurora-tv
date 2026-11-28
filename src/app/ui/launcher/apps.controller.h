@@ -35,6 +35,15 @@ typedef struct {
     const char *apploader_error;
 
     lv_obj_t *applist, *appload, *apperror;
+    /* Nightjar-style stage: the focused game's cover, blurred and darkened behind everything,
+     * its title and hints top left, and one shelf of covers (applist) that scrolls sideways. */
+    lv_obj_t *ambient, *scrim, *hero, *hero_title, *hero_facts, *hero_hint, *shelf;
+    lv_font_t *hero_font;
+    int hero_app_id;
+    /* Game page (hold OK, or OK on the running game): full screen on the top layer. */
+    lv_obj_t *game_page;
+    lv_group_t *game_page_group;
+    int game_page_app_id;
     lv_obj_t *errortitle, *errorhint, *errordetail;
     lv_obj_t *actions;
 
@@ -42,6 +51,7 @@ typedef struct {
 
     appitem_styles_t appitem_style;
     int col_count;
+    int item_count;
     lv_coord_t col_width, col_height;
     int focus_backup;
 } apps_fragment_t;

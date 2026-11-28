@@ -168,7 +168,6 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
     config->auto_adjust_bitrate = false;
     config->abr_mode = 0;
     config->game_mode = true;
-    config->launcher_grid_rows = LAUNCHER_GRID_ROWS_DEFAULT;
 #if defined(TARGET_WEBOS)
     config->home_key_to_host = false;
     settings_apply_ntsc_preset_refresh(config, config->stream.fps);
@@ -209,7 +208,6 @@ bool settings_save(app_settings_t *config) {
     ini_write_string(fp, "language", config->language);
     ini_write_bool(fp, "fullscreen", config->fullscreen);
     ini_write_int(fp, "debug_level", config->debug_level);
-    ini_write_int(fp, "launcher_grid_rows", config->launcher_grid_rows);
 
     ini_write_section(fp, "streaming");
     ini_write_int(fp, "width", config->stream.width);
@@ -443,12 +441,6 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
 #endif
     } else if (INI_NAME_MATCH("debug_level")) {
         set_int(&config->debug_level, value);
-    } else if (INI_NAME_MATCH("launcher_grid_rows")) {
-        set_int(&config->launcher_grid_rows, value);
-        if (config->launcher_grid_rows < LAUNCHER_GRID_ROWS_MIN ||
-            config->launcher_grid_rows > LAUNCHER_GRID_ROWS_MAX) {
-            config->launcher_grid_rows = LAUNCHER_GRID_ROWS_DEFAULT;
-        }
     } else if (INI_FULL_MATCH("window", "x")) {
         set_int(&config->window_state.x, value);
     } else if (INI_FULL_MATCH("window", "y")) {

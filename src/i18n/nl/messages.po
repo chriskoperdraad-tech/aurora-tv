@@ -191,7 +191,7 @@ msgstr "Maak zichtbaar"
 
 #: src/app/ui/launcher/apps.controller.c:724
 msgid "Hide"
-msgstr "Verberg"
+msgstr "Verbergen"
 
 #: src/app/ui/launcher/apps.controller.c:728
 #: src/app/ui/launcher/server.context_menu.c:75
@@ -565,7 +565,7 @@ msgstr "Verbinding verbreken"
 
 #: src/app/ui/streaming/streaming.view.c:105
 msgid "Quit game"
-msgstr "Spel afsluiten"
+msgstr "Game afsluiten"
 
 #: src/app/ui/streaming/streaming.view.c:120
 msgid "Performance"
@@ -622,9 +622,6 @@ msgstr "Pc dempen tijdens het streamen"
 
 msgid "App"
 msgstr "App"
-
-msgid "Game grid"
-msgstr "Raster met games"
 
 msgid "Reset all settings to defaults"
 msgstr "Alle instellingen terugzetten"
@@ -733,3 +730,34 @@ msgstr "%.2f FPS (eigen)"
 
 msgid "Native"
 msgstr "tv"
+
+# Aurora Eigen: startscherm en gamepagina zoals Nightjar (wens 4, stap 3).
+msgid "Running"
+msgstr "Bezig"
+
+msgid "Favourite"
+msgstr "Favoriet"
+
+msgid "Remove favourite"
+msgstr "Geen favoriet meer"
+
+msgid "OK: Play"
+msgstr "OK: spelen"
+
+msgid "OK: Resume"
+msgstr "OK: hervatten"
+
+msgid "Hold OK: More"
+msgstr "Lang OK: meer"
+
+msgid "Another game is running"
+msgstr "Er loopt al een andere game"
+
+msgid "Play"
+msgstr "Spelen"
+
+msgid "Resume"
+msgstr "Hervatten"
+
+msgid "Show"
+msgstr "Tonen"
