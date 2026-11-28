@@ -86,6 +86,8 @@ static void img_set_cover(lv_obj_t *obj, memcache_item_t *src);
 
 static bool coverloader_is_appitem(const lv_obj_t *obj);
 
+static bool coverloader_make_ambient(coverloader_req_t *req, SDL_Surface *decoded);
+
 static void coverloader_unlink_memcache_src(lv_obj_t *obj);
 
 static void coverloader_apply_plain(lv_obj_t *obj, memcache_item_t *src);
@@ -324,6 +326,9 @@ static bool coverloader_filecache_get(coverloader_req_t *req) {
         SDL_FreeSurface(decoded);
         return false;
     }
+    if (req->target != NULL && lv_obj_has_flag(req->target, COVERLOADER_AMBIENT_FLAG)) {
+        return coverloader_make_ambient(req, decoded);
+    }
 
     const int disp_w = req->target_width;
     const int disp_h = req->target_height;
@@ -394,6 +399,136 @@ static bool coverloader_filecache_get(coverloader_req_t *req) {
 
     canvas->userdata = info;
     req->cached = canvas;
+    return true;
+}
+
+#define AMBIENT_GRID_W 32
+#define AMBIENT_GRID_H 18
+
+static void ambient_box_blur(float *buf, float *tmp, int w, int h, int r) {
+    /* Horizontal then vertical running-sum box blur over 3 interleaved channels. */
+    const float norm = 1.0f / (float) (2 * r + 1);
+    for (int y = 0; y < h; y++) {
+        float *row = buf + y * w * 3, *out = tmp + y * w * 3;
+        for (int ch = 0; ch < 3; ch++) {
+            float sum = 0;
+            for (int i = -r; i <= r; i++) {
+                sum += row[LV_CLAMP(0, i, w - 1) * 3 + ch];
+            }
+            for (int x = 0; x < w; x++) {
+                out[x * 3 + ch] = sum * norm;
+                sum += row[LV_MIN(x + r + 1, w - 1) * 3 + ch] - row[LV_MAX(x - r, 0) * 3 + ch];
+            }
+        }
+    }
+    for (int x = 0; x < w; x++) {
+        for (int ch = 0; ch < 3; ch++) {
+            float sum = 0;
+            for (int i = -r; i <= r; i++) {
+                sum += tmp[(LV_CLAMP(0, i, h - 1) * w + x) * 3 + ch];
+            }
+            for (int y = 0; y < h; y++) {
+                buf[(y * w + x) * 3 + ch] = sum * norm;
+                sum += tmp[(LV_MIN(y + r + 1, h - 1) * w + x) * 3 + ch] - tmp[(LV_MAX(y - r, 0) * w + x) * 3 + ch];
+            }
+        }
+    }
+}
+
+/* Nightjar's ambient (client/design/README.md): the whole cover squashed to a small grid,
+ * then blurred. Done here on the CPU, because the TV stretches a tiny texture with nearest
+ * neighbour (blocks), whatever SDL_HINT_RENDER_SCALE_QUALITY says. The result is
+ * target_width × target_height, smooth enough that LVGL may zoom it a few times. */
+static bool coverloader_make_ambient(coverloader_req_t *req, SDL_Surface *decoded) {
+    SDL_Surface *src = SDL_ConvertSurfaceFormat(decoded, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(decoded);
+    if (src == NULL) {
+        return false;
+    }
+    const int out_w = req->target_width, out_h = req->target_height;
+    if (out_w < 2 || out_h < 2) {
+        SDL_FreeSurface(src);
+        return false;
+    }
+    /* 1. Average the cover into the grid. */
+    float grid[AMBIENT_GRID_H][AMBIENT_GRID_W][3];
+    SDL_LockSurface(src);
+    for (int gy = 0; gy < AMBIENT_GRID_H; gy++) {
+        const int y0 = gy * src->h / AMBIENT_GRID_H, y1 = LV_MAX(y0 + 1, (gy + 1) * src->h / AMBIENT_GRID_H);
+        for (int gx = 0; gx < AMBIENT_GRID_W; gx++) {
+            const int x0 = gx * src->w / AMBIENT_GRID_W, x1 = LV_MAX(x0 + 1, (gx + 1) * src->w / AMBIENT_GRID_W);
+            float acc[3] = {0, 0, 0};
+            int n = 0;
+            for (int y = y0; y < y1 && y < src->h; y++) {
+                const Uint8 *px = (const Uint8 *) src->pixels + y * src->pitch + x0 * 4;
+                for (int x = x0; x < x1 && x < src->w; x++, px += 4) {
+                    acc[0] += px[0];
+                    acc[1] += px[1];
+                    acc[2] += px[2];
+                    n++;
+                }
+            }
+            for (int ch = 0; ch < 3; ch++) {
+                grid[gy][gx][ch] = n > 0 ? acc[ch] / (float) n : 0;
+            }
+        }
+    }
+    SDL_UnlockSurface(src);
+    SDL_FreeSurface(src);
+
+    float *buf = SDL_malloc(sizeof(float) * 3 * out_w * out_h);
+    float *tmp = SDL_malloc(sizeof(float) * 3 * out_w * out_h);
+    SDL_Surface *out = SDL_CreateRGBSurfaceWithFormat(0, out_w, out_h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (buf == NULL || tmp == NULL || out == NULL) {
+        SDL_free(buf);
+        SDL_free(tmp);
+        if (out != NULL) {
+            SDL_FreeSurface(out);
+        }
+        return false;
+    }
+    /* 2. Bilinear up to the output size. */
+    for (int y = 0; y < out_h; y++) {
+        float fy = ((float) y + 0.5f) * AMBIENT_GRID_H / (float) out_h - 0.5f;
+        fy = LV_CLAMP(0.0f, fy, (float) (AMBIENT_GRID_H - 1));
+        const int iy = LV_MIN((int) fy, AMBIENT_GRID_H - 2);
+        const float ty = fy - (float) iy;
+        for (int x = 0; x < out_w; x++) {
+            float fx = ((float) x + 0.5f) * AMBIENT_GRID_W / (float) out_w - 0.5f;
+            fx = LV_CLAMP(0.0f, fx, (float) (AMBIENT_GRID_W - 1));
+            const int ix = LV_MIN((int) fx, AMBIENT_GRID_W - 2);
+            const float tx = fx - (float) ix;
+            for (int ch = 0; ch < 3; ch++) {
+                const float top = grid[iy][ix][ch] * (1 - tx) + grid[iy][ix + 1][ch] * tx;
+                const float bottom = grid[iy + 1][ix][ch] * (1 - tx) + grid[iy + 1][ix + 1][ch] * tx;
+                buf[(y * out_w + x) * 3 + ch] = top * (1 - ty) + bottom * ty;
+            }
+        }
+    }
+    /* 3. Two box blurs (close to a Gaussian) smooth out the creases bilinear leaves at the grid lines. */
+    const int r = LV_MAX(1, out_w / AMBIENT_GRID_W / 2);
+    ambient_box_blur(buf, tmp, out_w, out_h, r);
+    ambient_box_blur(buf, tmp, out_w, out_h, r);
+    SDL_free(tmp);
+
+    /* 4. To bytes, with ±1 noise: a dark gradient this smooth bands otherwise. */
+    Uint32 seed = 0x9E3779B9u ^ (Uint32) req->id;
+    SDL_LockSurface(out);
+    for (int y = 0; y < out_h; y++) {
+        Uint8 *px = (Uint8 *) out->pixels + y * out->pitch;
+        for (int x = 0; x < out_w; x++, px += 4) {
+            for (int ch = 0; ch < 3; ch++) {
+                seed = seed * 1664525u + 1013904223u;
+                const float noise = (float) ((int) (seed >> 30) - 1);
+                const int v = (int) (buf[(y * out_w + x) * 3 + ch] + 0.5f + noise);
+                px[ch] = (Uint8) LV_CLAMP(0, v, 255);
+            }
+            px[3] = 255;
+        }
+    }
+    SDL_UnlockSurface(out);
+    SDL_free(buf);
+    req->cached = out;
     return true;
 }
 

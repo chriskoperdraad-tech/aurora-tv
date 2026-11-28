@@ -171,11 +171,20 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
             lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_TEXT), LV_PART_ITEMS);
             lv_obj_set_style_shadow_width(obj, 0, LV_PART_ITEMS);
             lv_obj_set_style_border_width(obj, 0, LV_PART_ITEMS);
-            lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
-            lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_PART_ITEMS | LV_STATE_PRESSED);
-            lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_ACCENT), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
-            lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_ACCENT), LV_PART_ITEMS | LV_STATE_PRESSED);
-            lv_obj_set_style_outline_width(obj, 0, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+            /* The chosen button is bright amber with dark text and a white ring, whether it got
+             * focus by key or not, and pressing it does not darken it (the base theme's colour
+             * filter made a focused or pressed button a dull dark amber). */
+            static const lv_state_t chosen[] = {LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY, LV_STATE_PRESSED};
+            for (size_t i = 0; i < sizeof(chosen) / sizeof(chosen[0]); i++) {
+                const lv_style_selector_t sel = LV_PART_ITEMS | chosen[i];
+                lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_FOCUS), sel);
+                lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_ACCENT), sel);
+                lv_obj_set_style_color_filter_opa(obj, LV_OPA_TRANSP, sel);
+                lv_obj_set_style_outline_color(obj, lv_color_white(), sel);
+                lv_obj_set_style_outline_width(obj, LV_DPX(2), sel);
+                lv_obj_set_style_outline_pad(obj, LV_DPX(2), sel);
+                lv_obj_set_style_outline_opa(obj, LV_OPA_COVER, sel);
+            }
         }
     } else if (lv_obj_check_type(obj, &lv_dropdown_class)) {
         lv_obj_set_style_text_font(obj, lv_theme_moonlight_get_iconfont_large(obj), LV_PART_INDICATOR);

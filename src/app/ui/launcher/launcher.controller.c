@@ -535,6 +535,15 @@ static void launcher_clear_detail_key_focus(launcher_fragment_t *c) {
     lv_obj_t *f = lv_group_get_focused(c->detail_group);
     if (f) {
         lv_obj_clear_state(f, LV_STATE_FOCUS_KEY);
+        /* The game grid stays the group's focused object; the ring is on its focused cover.
+         * Without this a cover and a top-bar button were both ringed. */
+        if (lv_obj_check_type(f, &lv_gridview_class)) {
+            int index = lv_gridview_get_focused_index(f);
+            lv_obj_t *item = index >= 0 ? lv_gridview_get_item_view(f, index) : NULL;
+            if (item) {
+                lv_obj_clear_state(item, LV_STATE_FOCUS_KEY);
+            }
+        }
     }
 }
 

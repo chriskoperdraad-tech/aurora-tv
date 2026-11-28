@@ -172,7 +172,15 @@ void pref_style_inline_control(lv_obj_t *ctrl) {
     lv_obj_set_width(ctrl, PREF_CONTROL_WIDTH);
     lv_obj_clear_flag(ctrl, LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
     if (lv_obj_has_class(ctrl, &lv_dropdown_class)) {
-        lv_obj_set_height(ctrl, LV_DPX(40));
+        /* LVGL draws a dropdown's text from the top padding, not centred: with a fixed
+         * height the padding has to centre it, for the font actually in use (Figtree). */
+        const lv_coord_t height = LV_DPX(40);
+        const lv_font_t *font = lv_obj_get_style_text_font(ctrl, LV_PART_MAIN);
+        const lv_coord_t pad = LV_MAX(0, (height - lv_font_get_line_height(font)) / 2);
+        lv_obj_set_height(ctrl, height);
+        lv_obj_set_style_pad_top(ctrl, pad, 0);
+        lv_obj_set_style_pad_bottom(ctrl, pad, 0);
+        lv_obj_set_style_pad_left(ctrl, LV_DPX(14), 0);
     }
 }
 

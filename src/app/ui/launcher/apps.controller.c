@@ -32,10 +32,10 @@
 /* One shelf: the grid gets this many fixed-width columns inside a container that scrolls
  * sideways (lv_gridview only scrolls vertically). Apps past it start a second row. */
 #define SHELF_MAX_COLUMNS 64
-/* The ambient is the cover cropped to 16:9 at this size (the loader keeps 2x), stretched over
- * the screen with linear filtering: that is the blur. */
-#define AMBIENT_W 32
-#define AMBIENT_H 18
+/* The ambient is the whole cover squashed and blurred by the cover loader at this size
+ * (COVERLOADER_AMBIENT_FLAG), then zoomed about 3x over the screen. */
+#define AMBIENT_W 640
+#define AMBIENT_H 360
 
 typedef void (*action_cb_t)(apps_fragment_t *controller, lv_obj_t *buttons, uint16_t index);
 
@@ -226,6 +226,7 @@ static lv_obj_t *apps_view(lv_fragment_t *self, lv_obj_t *container) {
 
     /* Ambient: filled by coverloader_display(); zoomed to cover the view in update_grid_config(). */
     lv_obj_t *ambient = controller->ambient = lv_img_create(view);
+    lv_obj_add_flag(ambient, COVERLOADER_AMBIENT_FLAG);
     lv_obj_clear_flag(ambient, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_img_set_antialias(ambient, true);
     lv_obj_center(ambient);
@@ -982,6 +983,7 @@ static void game_page_open(apps_fragment_t *fragment, int app_id) {
     lv_obj_add_event_cb(page, game_page_cancel_cb, LV_EVENT_CANCEL, fragment);
 
     lv_obj_t *ambient = lv_img_create(page);
+    lv_obj_add_flag(ambient, COVERLOADER_AMBIENT_FLAG);
     lv_obj_clear_flag(ambient, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_img_set_antialias(ambient, true);
     uint32_t zoom = LV_MAX((uint32_t) hor * LV_IMG_ZOOM_NONE / AMBIENT_W,
