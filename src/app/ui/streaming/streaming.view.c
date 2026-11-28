@@ -29,7 +29,7 @@ static lv_obj_t *gfn_section_title(lv_obj_t *parent, const char *title);
 
 static lv_obj_t *gfn_kv_row(lv_obj_t *parent, const char *key);
 
-static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_label);
+static lv_obj_t *dock_card(lv_obj_t *parent, const char *icon, const char *name, lv_obj_t **state_label);
 
 static lv_obj_t *dock_row(lv_obj_t *parent, const char *name, bool danger);
 
@@ -112,9 +112,9 @@ lv_obj_t *streaming_scene_create(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_set_style_pad_all(cards, LV_DPX(6), 0);
     lv_obj_add_event_cb(cards, cb_child_group_add, LV_EVENT_CHILD_CREATED, controller->group);
 
-    lv_obj_t *kbd_btn = dock_card(cards, locstr("Keyboard"), NULL);
-    lv_obj_t *vmouse_btn = dock_card(cards, locstr("Virtual mouse"), &controller->vmouse_state);
-    controller->stats_card = dock_card(cards, locstr("Stats while playing"), &controller->stats_state);
+    lv_obj_t *kbd_btn = dock_card(cards, MAT_SYMBOL_KEYBOARD, locstr("Keyboard"), NULL);
+    lv_obj_t *vmouse_btn = dock_card(cards, MAT_SYMBOL_MOUSE, locstr("Virtual mouse"), &controller->vmouse_state);
+    controller->stats_card = dock_card(cards, MAT_SYMBOL_BAR_CHART, locstr("Stats"), &controller->stats_state);
 
     lv_obj_t *spacer = lv_obj_create(dock);
     lv_obj_remove_style_all(spacer);
@@ -280,14 +280,19 @@ static void dock_focus_style(lv_obj_t *btn) {
     lv_obj_set_style_shadow_width(btn, 0, 0);
 }
 
-/* A card: short name and, for a switch, its state below. On, it wears the amber container
- * (LV_STATE_CHECKED, set by streaming_dock_refresh()). */
-static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_label) {
+/* A card: icon, short name and, for a switch, its state, centred in a column; the three
+ * cards share one row. On, it wears the amber container (LV_STATE_CHECKED, set by
+ * streaming_dock_refresh()); the icon and text follow the card's text colour. */
+static lv_obj_t *dock_card(lv_obj_t *parent, const char *icon, const char *name, lv_obj_t **state_label) {
     lv_obj_t *card = lv_btn_create(parent);
     lv_obj_add_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_size(card, LV_PCT(47), LV_DPX(84));
+    lv_obj_set_size(card, LV_PCT(30), LV_DPX(124));
+    lv_obj_set_flex_grow(card, 1);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(card, LV_DPX(4), 0);
     lv_obj_set_style_radius(card, LV_DPX(14), 0);
-    lv_obj_set_style_pad_all(card, LV_DPX(12), 0);
+    lv_obj_set_style_pad_all(card, LV_DPX(8), 0);
     lv_obj_set_style_bg_color(card, ml_color_hex(ML_COLOR_SURFACE_ALT), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(card, ml_color_hex(ML_COLOR_BORDER), 0);
@@ -298,19 +303,22 @@ static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_
     lv_obj_set_style_text_color(card, ml_color_hex(ML_COLOR_ON_SELECTED), LV_STATE_CHECKED);
     dock_focus_style(card);
 
+    lv_obj_t *icon_label = lv_label_create(card);
+    lv_obj_set_style_text_font(icon_label, lv_theme_moonlight_get_iconfont_large(card), 0);
+    lv_label_set_text_static(icon_label, icon);
+
     lv_obj_t *label = lv_label_create(card);
     lv_obj_set_width(label, LV_PCT(100));
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(label, lv_theme_get_font_normal(card), 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(label, lv_theme_get_font_small(card), 0);
     lv_label_set_text(label, name);
-    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 0, 0);
 
     if (state_label != NULL) {
         lv_obj_t *state = lv_label_create(card);
         lv_obj_set_style_text_font(state, lv_theme_get_font_small(card), 0);
-        lv_obj_set_style_text_opa(state, LV_OPA_80, 0);
+        lv_obj_set_style_text_opa(state, LV_OPA_70, 0);
         lv_label_set_text(state, "");
-        lv_obj_align(state, LV_ALIGN_BOTTOM_LEFT, 0, 0);
         *state_label = state;
     }
     return card;

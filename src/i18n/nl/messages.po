@@ -791,8 +791,8 @@ msgstr "Verbinding verbreken; de game blijft op de pc draaien"
 msgid "Keyboard"
 msgstr "Toetsenbord"
 
-msgid "Stats while playing"
-msgstr "Statistieken tijdens het spelen"
+msgid "Stats"
+msgstr "Statistieken"
 
 msgid "Return to stream"
 msgstr "Terug naar de stream"
