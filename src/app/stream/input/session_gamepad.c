@@ -167,16 +167,16 @@ void stream_input_handle_cbutton(stream_input_t *input, const SDL_ControllerButt
     int button = 0;
     switch (event->button) {
         case SDL_CONTROLLER_BUTTON_A:
-            button = app_configuration->swap_abxy ? B_FLAG : A_FLAG;
+            button = A_FLAG;
             break;
         case SDL_CONTROLLER_BUTTON_B:
-            button = app_configuration->swap_abxy ? A_FLAG : B_FLAG;
+            button = B_FLAG;
             break;
         case SDL_CONTROLLER_BUTTON_Y:
-            button = app_configuration->swap_abxy ? X_FLAG : Y_FLAG;
+            button = Y_FLAG;
             break;
         case SDL_CONTROLLER_BUTTON_X:
-            button = app_configuration->swap_abxy ? Y_FLAG : X_FLAG;
+            button = X_FLAG;
             break;
         case SDL_CONTROLLER_BUTTON_DPAD_UP:
             button = UP_FLAG;
@@ -755,7 +755,7 @@ void stream_input_send_gamepad_arrive(stream_input_t *input, app_gamepad_state_t
         commons_log_info("Input", "  controller capability: RGB LED");
     }
 #endif
-    if (input->report_gamepad_battery) {
+    {
         SDL_Joystick *js = SDL_GameControllerGetJoystick(gamepad->controller);
         if (js != NULL) {
             SDL_JoystickPowerLevel level = SDL_JoystickCurrentPowerLevel(js);
@@ -771,7 +771,7 @@ void stream_input_send_gamepad_arrive(stream_input_t *input, app_gamepad_state_t
 }
 
 static void stream_input_send_gamepad_battery(stream_input_t *input, app_gamepad_state_t *gamepad, bool force) {
-    if (!input->report_gamepad_battery || gamepad == NULL || gamepad->controller == NULL) {
+    if (gamepad == NULL || gamepad->controller == NULL) {
         return;
     }
     SDL_Joystick *js = SDL_GameControllerGetJoystick(gamepad->controller);

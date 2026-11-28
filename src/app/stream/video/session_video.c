@@ -30,29 +30,10 @@
  * bitrate), capped to keep a malformed stream from exhausting memory. */
 #define DECODER_BUFFER_MAX_SIZE (32 * 1024 * 1024)
 
-/** Slices hint for pipeline decode while later slices still arrive (high bitrate / 120 Hz). */
-#define VDEC_STREAM_SLICES_MIN 4
-#define VDEC_STREAM_SLICES_MAX 8
 /** After first successful Feed, bail if the decoder stops accepting frames this long. */
 #define VDEC_DEAD_PIPELINE_MS 10000u
 
-static unsigned vdec_slices_for_stream(int width, int height, int fps) {
-    if (fps <= 0) {
-        fps = 60;
-    }
-    const int64_t load = (int64_t) width * (int64_t) height * (int64_t) fps;
-    if (load >= (int64_t) 3840 * 2160 * 90) {
-        return VDEC_STREAM_SLICES_MAX;
-    }
-    if (load >= (int64_t) 2560 * 1440 * 90) {
-        return 6;
-    }
-    return VDEC_STREAM_SLICES_MIN;
-}
-
 static int vdec_stream_target_fps = 60;
-
-static int frames_since_idr = 0;
 
 static session_t *session = NULL;
 static SS4S_Player *player = NULL;
@@ -100,19 +81,10 @@ DECODER_RENDERER_CALLBACKS ss4s_dec_callbacks = {
 void session_video_prepare_stream(void) {
     int caps = CAPABILITY_DIRECT_SUBMIT;
     const bool hevc = app_configuration != NULL && app_configuration->hevc;
-    const bool sliced = hevc && app_configuration != NULL && app_configuration->hevc_sliced_frames;
-    unsigned slices = 1;
     if (hevc) {
         caps |= CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC;
-        if (sliced) {
-            slices = vdec_slices_for_stream(app_configuration->stream.width,
-                                            app_configuration->stream.height,
-                                            app_configuration->stream.fps);
-            caps |= CAPABILITY_SLICES_PER_FRAME(slices);
-        }
     }
-    commons_log_info("Session", "Video SDP caps: direct submit, %s, %u slices/frame%s",
-                     hevc ? "RFI" : "no RFI", slices, sliced ? "" : " (sliced frames off)");
+    commons_log_info("Session", "Video SDP caps: direct submit, %s, 1 slice/frame", hevc ? "RFI" : "no RFI");
     ss4s_dec_callbacks.capabilities = caps;
 }
 
@@ -155,7 +127,6 @@ int vdec_delegate_setup(int videoFormat, int width, int height, int redrawRate, 
     need_idr_on_resume = false;
     last_feed_ok_ticks = 0;
     dead_pipeline_tripped = false;
-    frames_since_idr = 0;
     vdec_stream_target_fps = redrawRate > 0 ? redrawRate : 60;
     vdec_warned_near_buffer_limit = false;
     session_pacing_diag_reset();
@@ -237,24 +208,6 @@ void vdec_delegate_cleanup(void) {
 static int vdec_finish_feed(SS4S_VideoFeedResult result, PDECODE_UNIT decodeUnit) {
     if (result == SS4S_VIDEO_FEED_OK) {
         last_feed_ok_ticks = SDL_GetTicks();
-        if (decodeUnit->frameType == FRAME_TYPE_IDR) {
-            frames_since_idr = 0;
-        } else {
-            frames_since_idr++;
-        }
-        /* Optional periodic HEVC IDR (Settings → Video). Off by default (0).
-         * When enabled (e.g. 10000 ms) it can cause a hitch every interval. */
-        const int idr_ms = app_configuration ? app_configuration->idr_refresh_interval_ms : 0;
-        const bool hevc_stream = vdec_stream_format == VIDEO_FORMAT_H265 ||
-                                 vdec_stream_format == VIDEO_FORMAT_H265_MAIN10;
-        if (hevc_stream && idr_ms >= 500 && vdec_stream_target_fps > 0) {
-            const int frames_threshold = (vdec_stream_target_fps * idr_ms + 500) / 1000;
-            if (frames_threshold > 0 && frames_since_idr >= frames_threshold) {
-                commons_log_info("Session", "IDR reason: periodic refresh (%d ms)", idr_ms);
-                LiRequestIdrFrame();
-                frames_since_idr = 0;
-            }
-        }
         if (vdec_stream_info.width == 0 || vdec_stream_info.height == 0) {
             stream_info_parse_size(decodeUnit, &vdec_stream_info);
         }

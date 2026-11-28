@@ -48,9 +48,9 @@ void app_input_deinit(app_input_t *input) {
 }
 
 static void apply_mouse_grab(app_input_t *input, bool grab) {
-    if (!app_configuration->hardware_mouse) {
-        SDL_SetRelativeMouseMode(grab && !app_configuration->absmouse ? SDL_TRUE : SDL_FALSE);
-    }
+    /* Magic Remote pointer is absolute; never relative mode. */
+    (void) grab;
+    SDL_SetRelativeMouseMode(SDL_FALSE);
 #ifdef TARGET_WEBOS
     // Temporary workaround for webOS 9: https://github.com/mariotaku/moonlight-tv/issues/466
     if (input->app->os_info.version.major >= 9) {

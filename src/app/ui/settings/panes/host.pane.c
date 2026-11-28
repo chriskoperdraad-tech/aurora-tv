@@ -31,8 +31,5 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     pref_checkbox(view, locstr("Resume a running game automatically"), &app_configuration->autoresume, false);
     pref_checkbox(view, locstr("Stats overlay on start"), &app_configuration->show_stats_on_start, false);
     pref_checkbox(view, locstr("Compact stats"), &app_configuration->show_stats_compact, false);
-#if TARGET_WEBOS
-    pref_checkbox(view, locstr("NTSC refresh (59.94 / 119.88)"), &app_configuration->use_ntsc_refresh, false);
-#endif
     return view;
 }

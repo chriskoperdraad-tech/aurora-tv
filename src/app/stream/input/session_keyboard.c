@@ -81,7 +81,7 @@ static int keys_code_comparator(struct KeysDown *p, const void *fv) {
 }
 
 static bool isSystemKeyCaptureActive() {
-    return app_configuration->syskey_capture;
+    return true;
 }
 
 #if TARGET_WEBOS

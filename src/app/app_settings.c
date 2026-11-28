@@ -19,12 +19,6 @@
 
 static int find_ch_idx_by_config(int config);
 
-static int find_ch_idx_by_value(const char *value);
-
-static const char *serialize_audio_config(int config);
-
-static int parse_audio_config(const char *value);
-
 static const char *indexed_setting_serialize(const char *const values[], size_t count, int value, int fallback);
 
 static int indexed_setting_parse(const char *value, const char *const values[], size_t count, int fallback);
@@ -56,19 +50,6 @@ void settings_reconcile_refresh_rate(app_settings_t *config) {
     }
     int ntsc = settings_ntsc_refresh_rate_x100_for_fps(config->stream.fps);
     if (ntsc > 0) {
-        if (config->use_ntsc_refresh) {
-            /* Auto NTSC for presets; keep a user Custom FPS fractional rate if present. */
-            if (config->client_refresh_rate_x100 == 0 ||
-                config->client_refresh_rate_x100 == ntsc) {
-                config->client_refresh_rate_x100 = ntsc;
-                return;
-            }
-            int implied = (config->client_refresh_rate_x100 + 50) / 100;
-            if (implied != config->stream.fps) {
-                config->client_refresh_rate_x100 = ntsc;
-            }
-            return;
-        }
         /* Integer presets: clear auto-NTSC; keep a distinct Custom FPS fractional rate. */
         if (config->client_refresh_rate_x100 == 0 ||
             config->client_refresh_rate_x100 == ntsc) {
@@ -122,8 +103,8 @@ void settings_apply_ntsc_preset_refresh(app_settings_t *config, int nominal_fps)
     (void) nominal_fps;
     int ntsc = settings_ntsc_refresh_rate_x100_for_fps(config->stream.fps);
     if (ntsc > 0) {
-        /* Preset selection / NTSC checkbox: force auto NTSC or integer (clears Custom). */
-        config->client_refresh_rate_x100 = config->use_ntsc_refresh ? ntsc : 0;
+        /* Preset selection: integer rate (clears Custom). */
+        config->client_refresh_rate_x100 = 0;
         return;
     }
     settings_reconcile_refresh_rate(config);
@@ -155,8 +136,6 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
 
     config->debug_level = 0;
     set_string(&config->language, "auto");
-    set_string(&config->audio_backend, "auto");
-    set_string(&config->decoder, "auto");
     config->audio_device = NULL;
     config->sops = true;
     config->localaudio = false;
@@ -169,9 +148,7 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
     config->unsupported = true;
     config->quitappafter = false;
     config->autoresume = false;
-    config->viewonly = false;
     config->rotate = 0;
-    config->absmouse = true;
     config->virtual_mouse = false;
     config->touchpad_mode = TOUCHPAD_MODE_NATIVE;
     config->touchpad_speed = TOUCHPAD_SPEED_DEFAULT;
@@ -180,30 +157,20 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
     config->hdr = false;
     config->force_10bit = false;
     config->force_full_color_range = false;
-    config->report_gamepad_battery = true;
     config->hevc = true;
     config->av1 = false;
-    config->hevc_sliced_frames = false;
-    config->idr_refresh_interval_ms = 0;
     config->render_queue_frames = 0;
-    config->audio_lead_ms = 20;
     config->show_stats_on_start = false;
     config->show_stats_compact = false;
     config->show_logs = false;
     config->stick_deadzone = 7;
     config->client_refresh_rate_x100 = 0;
-    config->use_ntsc_refresh = false;
     config->auto_adjust_bitrate = false;
     config->abr_mode = 0;
     config->game_mode = true;
     config->launcher_grid_rows = LAUNCHER_GRID_ROWS_DEFAULT;
 #if defined(TARGET_WEBOS)
-    /* Home/Win need KEYS_HOME; default capture on so Meta reaches the host too. */
-    config->syskey_capture = true;
     config->home_key_to_host = false;
-    config->audio_sequential_pts = true;
-    /* Auto pairs audio with the video module (SMP/NDL). */
-    set_string(&config->audio_backend, "auto");
     settings_apply_ntsc_preset_refresh(config, config->stream.fps);
 #endif
 
@@ -226,9 +193,6 @@ bool settings_read(app_settings_t *config) {
     int ret = ini_parse(config->ini_path, (ini_handler) settings_parse, config);
     if (ret == 0) {
         settings_reconcile_refresh_rate(config);
-    }
-    if (config->audio_backend == NULL || config->audio_backend[0] == '\0') {
-        set_string(&config->audio_backend, "auto");
     }
     return ret == 0;
 }
@@ -262,10 +226,8 @@ bool settings_save(app_settings_t *config) {
     ini_write_bool(fp, "localaudio", config->localaudio);
     ini_write_bool(fp, "quitappafter", config->quitappafter);
     ini_write_bool(fp, "autoresume", config->autoresume);
-    ini_write_bool(fp, "viewonly", config->viewonly);
 
     ini_write_section(fp, "input");
-    ini_write_bool(fp, "absmouse", config->absmouse);
     ini_write_bool(fp, "virtual_mouse", config->virtual_mouse);
     ini_write_string(fp, "touchpad_mode",
                      indexed_setting_serialize(touchpad_mode_values,
@@ -274,41 +236,26 @@ bool settings_save(app_settings_t *config) {
     ini_write_int(fp, "touchpad_speed", config->touchpad_speed);
     ini_write_bool(fp, "touchpad_multitouch", config->touchpad_multitouch);
     ini_write_bool(fp, "touchpad_natural_scroll", config->touchpad_natural_scroll);
-#if FEATURE_INPUT_EVMOUSE
-    ini_write_bool(fp, "hardware_mouse", config->hardware_mouse);
-#endif
-    ini_write_bool(fp, "swap_abxy", config->swap_abxy);
     ini_write_int(fp, "stick_deadzone", config->stick_deadzone);
-    ini_write_bool(fp, "syskey_capture", config->syskey_capture);
     ini_write_bool(fp, "home_key_to_host", config->home_key_to_host);
-    ini_write_bool(fp, "report_gamepad_battery", config->report_gamepad_battery);
 
     ini_write_section(fp, "video");
-    ini_write_string(fp, "decoder", config->decoder);
     ini_write_bool(fp, "hdr", config->hdr);
     ini_write_bool(fp, "force_10bit", config->force_10bit);
     ini_write_bool(fp, "force_full_color_range", config->force_full_color_range);
     ini_write_bool(fp, "hevc", config->hevc);
     ini_write_bool(fp, "av1", config->av1);
-    ini_write_bool(fp, "hevc_sliced_frames", config->hevc_sliced_frames);
-    ini_write_int(fp, "idr_refresh_interval_ms", config->idr_refresh_interval_ms);
     ini_write_int(fp, "render_queue_frames", config->render_queue_frames);
     ini_write_bool(fp, "show_stats_on_start", config->show_stats_on_start);
     ini_write_bool(fp, "show_stats_compact", config->show_stats_compact);
     ini_write_bool(fp, "show_logs", config->show_logs);
     ini_write_int(fp, "client_refresh_rate_x100", config->client_refresh_rate_x100);
-    ini_write_bool(fp, "use_ntsc_refresh", config->use_ntsc_refresh);
     ini_write_bool(fp, "game_mode", config->game_mode);
 
     ini_write_section(fp, "audio");
-    ini_write_string(fp, "audio_module", config->audio_backend);
-    ini_write_int(fp, "audio_lead_ms", config->audio_lead_ms);
-    ini_write_int(fp, "surround_51_mode", config->surround_51_mode);
-    ini_write_bool(fp, "audio_sequential_pts", config->audio_sequential_pts);
     if (config->audio_device && config->audio_device[0]) {
         ini_write_string(fp, "device", config->audio_device);
     }
-    ini_write_string(fp, "surround", serialize_audio_config(config->stream.audioConfiguration));
 
     if (!config->fullscreen) {
         ini_write_section(fp, "window");
@@ -322,8 +269,6 @@ bool settings_save(app_settings_t *config) {
 }
 
 void settings_clear(app_settings_t *config) {
-    free_nullable(config->decoder);
-    free_nullable(config->audio_backend);
     free_nullable(config->audio_device);
     free_nullable(config->language);
     free_nullable(config->ini_path);
@@ -357,30 +302,9 @@ bool audio_config_valid(int config) {
     return find_ch_idx_by_config(config) >= 0;
 }
 
-const char *serialize_audio_config(int config) {
-    return audio_configs[find_ch_idx_by_config(config)].value;
-}
-
-int parse_audio_config(const char *value) {
-    int index = value ? find_ch_idx_by_value(value) : -1;
-    if (index < 0) {
-        index = 0;
-    }
-    return audio_configs[index].configuration;
-}
-
 int find_ch_idx_by_config(int config) {
     for (int i = 0; i < audio_config_len; i++) {
         if (audio_configs[i].configuration == config) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-int find_ch_idx_by_value(const char *value) {
-    for (int i = 0; i < audio_config_len; i++) {
-        if (strcmp(audio_configs[i].value, value) == 0) {
             return i;
         }
     }
@@ -427,42 +351,12 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         if (config->abr_mode < 0 || config->abr_mode > 2) {
             config->abr_mode = 0;
         }
-    } else if (INI_FULL_MATCH("video", "idr_refresh_interval_ms")) {
-        set_int(&config->idr_refresh_interval_ms, value);
-        if (config->idr_refresh_interval_ms < 0) {
-            config->idr_refresh_interval_ms = 0;
-        } else if (config->idr_refresh_interval_ms > 0 && config->idr_refresh_interval_ms < 500) {
-            config->idr_refresh_interval_ms = 500;
-        } else if (config->idr_refresh_interval_ms > 60000) {
-            config->idr_refresh_interval_ms = 60000;
-        } else if (config->idr_refresh_interval_ms > 0) {
-            config->idr_refresh_interval_ms = ((config->idr_refresh_interval_ms + 250) / 500) * 500;
-            if (config->idr_refresh_interval_ms < 500) {
-                config->idr_refresh_interval_ms = 500;
-            }
-        }
-    } else if (INI_FULL_MATCH("video", "idr_refresh_interval_sec")) {
-        /* Legacy seconds key → milliseconds */
-        int sec = 0;
-        set_int(&sec, value);
-        if (sec < 0) {
-            config->idr_refresh_interval_ms = 0;
-        } else if (sec == 0) {
-            config->idr_refresh_interval_ms = 0;
-        } else {
-            if (sec > 60) {
-                sec = 60;
-            }
-            config->idr_refresh_interval_ms = sec * 1000;
-        }
     } else if (INI_NAME_MATCH("hevc")) {
         config->hevc = INI_IS_TRUE(value);
     } else if (INI_FULL_MATCH("video", "av1") || INI_NAME_MATCH("av1")) {
         config->av1 = INI_IS_TRUE(value);
-    } else if (INI_FULL_MATCH("video", "hevc_sliced_frames") || INI_NAME_MATCH("hevc_sliced_frames")) {
-        config->hevc_sliced_frames = INI_IS_TRUE(value);
     } else if (INI_FULL_MATCH("video", "video_simple_sdp")) {
-        /* Legacy: ignored; RFI always on for HEVC; slices gated by hevc_sliced_frames. */
+        /* Legacy: ignored; RFI always on for HEVC. */
     } else if (INI_FULL_MATCH("video", "presentation_offset_ms")) {
         /* Legacy: ignored; tight sync uses a fixed presentation offset in the decoder. */
     } else if (INI_NAME_MATCH("show_stats_on_start")) {
@@ -482,8 +376,6 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         } else if (config->client_refresh_rate_x100 > 24000) {
             config->client_refresh_rate_x100 = 24000;
         }
-    } else if (INI_FULL_MATCH("video", "use_ntsc_refresh")) {
-        config->use_ntsc_refresh = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("game_mode")) {
         config->game_mode = INI_IS_TRUE(value);
     } else if (INI_FULL_MATCH("video", "stream_pacing") ||
@@ -505,17 +397,6 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
     } else if (INI_FULL_MATCH("video", "render_queue_frames")) {
         /* Retired V-Sync queue: keep 0 so old ini files cannot re-enable it. */
         config->render_queue_frames = 0;
-    } else if (INI_FULL_MATCH("audio", "surround_pcm")) {
-        /* Legacy bool (default true in v1.2.x, wrong speakers): ignored; see surround_51_mode. */
-    } else if (INI_FULL_MATCH("audio", "audio_sequential_pts")) {
-        config->audio_sequential_pts = INI_IS_TRUE(value);
-    } else if (INI_FULL_MATCH("audio", "surround_51_mode")) {
-        set_int(&config->surround_51_mode, value);
-        if (config->surround_51_mode < SURROUND_51_PASSTHROUGH || config->surround_51_mode > SURROUND_51_PCM) {
-            config->surround_51_mode = SURROUND_51_PASSTHROUGH;
-        }
-    } else if (INI_NAME_MATCH("surround")) {
-        config->stream.audioConfiguration = parse_audio_config(value);
     } else if (INI_NAME_MATCH("sops")) {
         config->sops = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("localaudio")) {
@@ -524,10 +405,6 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         config->quitappafter = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("autoresume")) {
         config->autoresume = INI_IS_TRUE(value);
-    } else if (INI_NAME_MATCH("viewonly")) {
-        config->viewonly = INI_IS_TRUE(value);
-    } else if (INI_NAME_MATCH("absmouse")) {
-        config->absmouse = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("virtual_mouse")) {
         config->virtual_mouse = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("touchpad_mode")) {
@@ -545,10 +422,6 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         config->touchpad_multitouch = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("touchpad_natural_scroll")) {
         config->touchpad_natural_scroll = INI_IS_TRUE(value);
-    } else if (INI_NAME_MATCH("hardware_mouse")) {
-#if FEATURE_INPUT_EVMOUSE
-        config->hardware_mouse = INI_IS_TRUE(value);
-#endif
     } else if (INI_NAME_MATCH("stick_deadzone")) {
         set_int(&config->stick_deadzone, value);
         if (config->stick_deadzone < 0) {
@@ -556,32 +429,8 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         } else if (config->stick_deadzone > 100) {
             config->stick_deadzone = 100;
         }
-    } else if (INI_NAME_MATCH("swap_abxy")) {
-        config->swap_abxy = INI_IS_TRUE(value);
-    } else if (INI_NAME_MATCH("report_gamepad_battery")) {
-        config->report_gamepad_battery = INI_IS_TRUE(value);
-    } else if (INI_NAME_MATCH("syskey_capture")) {
-        config->syskey_capture = INI_IS_TRUE(value);
     } else if (INI_NAME_MATCH("home_key_to_host")) {
         config->home_key_to_host = INI_IS_TRUE(value);
-    } else if (INI_FULL_MATCH("video", "decoder")) {
-        set_string(&config->decoder, value);
-    } else if (INI_FULL_MATCH("audio", "backend")) {
-#if defined(TARGET_WEBOS)
-        /* Legacy key: older builds forced Pulse (silent LFE), so it never reflects a user
-         * choice. Pair audio with video again; explicit choices live in audio_module. */
-        if (strcmp(value, "pulse") == 0) {
-            value = "auto";
-        }
-#endif
-        set_string(&config->audio_backend, value);
-    } else if (INI_FULL_MATCH("audio", "audio_module")) {
-        set_string(&config->audio_backend, value);
-    } else if (INI_FULL_MATCH("audio", "audio_lead_ms")) {
-        set_int(&config->audio_lead_ms, value);
-        if (config->audio_lead_ms < 0 || config->audio_lead_ms > 150) {
-            config->audio_lead_ms = 20;
-        }
     } else if (INI_FULL_MATCH("audio", "device")) {
         set_string(&config->audio_device, value);
     } else if (INI_NAME_MATCH("language")) {

@@ -13,10 +13,8 @@
 typedef struct input_pane_t {
     lv_fragment_t base;
 
-    lv_obj_t *absmouse_toggle;
     lv_obj_t *deadzone_label;
     lv_obj_t *deadzone_slider;
-    lv_obj_t *swap_abxy_toggle;
 
     pref_dropdown_int_entry_t touchpad_mode_entries[2];
     lv_obj_t *touchpad_speed_label;
@@ -32,12 +30,6 @@ static void pane_ctor(lv_fragment_t *self, void *args);
 static void on_touchpad_speed_changed(lv_event_t *e);
 
 static void update_touchpad_speed_label(input_pane_t *pane);
-
-#if FEATURE_INPUT_EVMOUSE
-static void hwmouse_state_update_cb(lv_event_t *e);
-
-static void hwmouse_state_update(input_pane_t *pane);
-#endif
 
 static void update_deadzone_label(input_pane_t *pane);
 
@@ -71,24 +63,11 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     pane->touchpad_mode_entries[1] = (pref_dropdown_int_entry_t) {
             locstr("Send as mouse"), TOUCHPAD_MODE_MOUSE, false};
 
-    pref_checkbox(view, locstr("View-only mode"), &app_configuration->viewonly, false);
-    pref_checkbox(view, locstr("Capture system keys"), &app_configuration->syskey_capture, false);
 #if TARGET_WEBOS
     pref_checkbox(view, locstr("Send Home button to the computer"), &app_configuration->home_key_to_host, false);
     pref_desc_label(view, locstr("On: the remote's Home button works as the Windows Home key during a stream. "
                                  "Off: it opens the TV home screen."), false);
 #endif
-
-    pref_header(view, locstr("Mouse"));
-
-#if FEATURE_INPUT_EVMOUSE
-    lv_obj_t *hwmouse_toggle = pref_checkbox(view, locstr("Use mouse hardware"),
-                                             &app_configuration->hardware_mouse, false);
-    lv_obj_add_event_cb(hwmouse_toggle, hwmouse_state_update_cb, LV_EVENT_VALUE_CHANGED, pane);
-#endif
-
-    pane->absmouse_toggle = pref_checkbox(view, locstr("Absolute mouse mode"),
-                                          &app_configuration->absmouse, false);
 
     pref_header(view, locstr("Gamepad"));
 
@@ -100,7 +79,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(pane->deadzone_slider, on_deadzone_changed, LV_EVENT_VALUE_CHANGED, pane);
 
     pref_checkbox(view, locstr("Virtual mouse"), &app_configuration->virtual_mouse, false);
-    pane->swap_abxy_toggle = pref_checkbox(view, locstr("Swap ABXY buttons"), &app_configuration->swap_abxy, false);
 
     pref_header(view, locstr("Gamepad touchpad"));
 
@@ -127,9 +105,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     pref_checkbox(view, locstr("Natural scrolling"),
                   &app_configuration->touchpad_natural_scroll, false);
 
-    pref_header(view, locstr("Controller"));
-    pref_checkbox(view, locstr("Report battery to host"), &app_configuration->report_gamepad_battery, false);
-
     pref_header(view, locstr("Gamepad test"));
     pane->gamepad_report_label = pref_desc_label(view, NULL, false);
 
@@ -151,9 +126,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     gamepad_report_update(pane);
 
-#if FEATURE_INPUT_EVMOUSE
-    hwmouse_state_update(pane);
-#endif
     update_deadzone_label(pane);
     update_touchpad_speed_label(pane);
     return view;
@@ -168,20 +140,6 @@ static void update_touchpad_speed_label(input_pane_t *pane) {
     lv_label_set_text_fmt(pane->touchpad_speed_label, "%s - %d%%",
                           locstr("Pointer speed"), app_configuration->touchpad_speed);
 }
-
-#if FEATURE_INPUT_EVMOUSE
-static void hwmouse_state_update_cb(lv_event_t *e) {
-    hwmouse_state_update((input_pane_t *) lv_event_get_user_data(e));
-}
-
-static void hwmouse_state_update(input_pane_t *pane) {
-    if (app_configuration->hardware_mouse) {
-        lv_obj_add_state(pane->absmouse_toggle, LV_STATE_DISABLED);
-    } else {
-        lv_obj_clear_state(pane->absmouse_toggle, LV_STATE_DISABLED);
-    }
-}
-#endif
 
 static void update_deadzone_label(input_pane_t *pane) {
     lv_label_set_text_fmt(pane->deadzone_label, "%s - %d", locstr("Analog stick deadzone"),

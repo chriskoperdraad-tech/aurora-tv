@@ -111,9 +111,7 @@ int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *a
      * tolerates the old order; doing NDL first keeps both on ndl-webos5. */
     SS4S_PostInit(argc, argv);
 #else
-    if (app->settings.syskey_capture) {
-        SDL_SetHint(SDL_HINT_GRAB_KEYBOARD, "1");
-    }
+    SDL_SetHint(SDL_HINT_GRAB_KEYBOARD, "1");
 #endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
         commons_log_fatal("APP", "Failed to initialize SDL video subsystem: %s", SDL_GetError());
@@ -381,8 +379,9 @@ static void libs_init(app_t *app, int argc, char *argv[]) {
         commons_log_error("SS4S", "Can't load modules list: %s", strerror(errno));
     }
     SS4S_ModulePreferences module_preferences = {
-            .audio_module = app_configuration->audio_backend,
-            .video_module = app_configuration->decoder,
+            /* Eigen variant: always automatic (SMP/NDL), no backend choice in Settings. */
+            .audio_module = "auto",
+            .video_module = "auto",
     };
     SS4S_ModulesSelect(&app->ss4s.modules, &module_preferences, &app->ss4s.selection, true);
     commons_log_info("APP", "Video module: %s (requested %s)", SS4S_ModuleInfoGetName(app->ss4s.selection.video_module),

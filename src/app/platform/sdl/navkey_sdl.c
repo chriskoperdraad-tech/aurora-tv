@@ -64,13 +64,13 @@ NAVKEY navkey_gamepad_map(SDL_JoystickID which, Uint8 button) {
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
             return NAVKEY_RIGHT;
         case SDL_CONTROLLER_BUTTON_A:
-            return app_configuration->swap_abxy ? NAVKEY_CANCEL : NAVKEY_CONFIRM;
+            return NAVKEY_CONFIRM;
         case SDL_CONTROLLER_BUTTON_B:
-            return app_configuration->swap_abxy ? NAVKEY_CONFIRM : NAVKEY_CANCEL;
+            return NAVKEY_CANCEL;
         case SDL_CONTROLLER_BUTTON_X:
-            return app_configuration->swap_abxy ? NAVKEY_ALTERNATIVE : NAVKEY_NEGATIVE;
+            return NAVKEY_NEGATIVE;
         case SDL_CONTROLLER_BUTTON_Y:
-            return app_configuration->swap_abxy ? NAVKEY_NEGATIVE : NAVKEY_ALTERNATIVE;
+            return NAVKEY_ALTERNATIVE;
         case SDL_CONTROLLER_BUTTON_BACK:
             return NAVKEY_MENU;
         case SDL_CONTROLLER_BUTTON_START:

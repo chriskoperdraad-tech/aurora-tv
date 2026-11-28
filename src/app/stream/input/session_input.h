@@ -50,7 +50,6 @@ typedef struct stream_input_t {
     int pointerGestureStartY;
     bool view_only, no_sdl_mouse;
     uint8_t stick_deadzone;
-    bool report_gamepad_battery;
     uint8_t touchpad_mode;
     bool touchpad_multitouch;
     short touchpad_count;

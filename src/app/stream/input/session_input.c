@@ -60,8 +60,7 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
     input->pointerGestureStartY = 0;
     input->view_only = config->view_only;
     input->stick_deadzone = config->stick_deadzone;
-    input->report_gamepad_battery = config->report_gamepad_battery;
-    input->no_sdl_mouse = config->hardware_mouse;
+    input->no_sdl_mouse = false;
     input->touchpad_mode = (uint8_t) config->touchpad_mode;
     input->touchpad_multitouch = config->touchpad_multitouch;
     input->touchpad_mouse_gain = TOUCHPAD_MOUSE_BASE_SPEED *
@@ -74,11 +73,6 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
 #if TARGET_WEBOS
     input->keyboard_evdev = NULL;
     input->remote_appkeys = NULL;
-#endif
-#if FEATURE_INPUT_EVMOUSE
-    if (!config->view_only && config->hardware_mouse) {
-        session_evmouse_init(&input->evmouse, session);
-    }
 #endif
 #if TARGET_WEBOS
     if (!config->view_only) {
@@ -100,22 +94,10 @@ void session_input_deinit(stream_input_t *input) {
     remote_appkeys_stop(input->remote_appkeys);
     input->remote_appkeys = NULL;
 #endif
-#if FEATURE_INPUT_EVMOUSE
-    const session_config_t *config = &input->session->config;
-    if (!config->view_only && config->hardware_mouse) {
-        session_evmouse_deinit(&input->evmouse);
-    }
-#endif
 }
 
 void session_input_interrupt(stream_input_t *input) {
     pointer_gesture_reset(input);
-#if FEATURE_INPUT_EVMOUSE
-    const session_config_t *config = &input->session->config;
-    if (!config->view_only && config->hardware_mouse) {
-        session_evmouse_interrupt(&input->evmouse);
-    }
-#endif
 }
 
 void session_input_started(stream_input_t *input) {
@@ -145,20 +127,9 @@ void session_input_stopped(stream_input_t *input) {
 }
 
 void session_input_screen_keyboard_opened(stream_input_t *input) {
-#if FEATURE_INPUT_EVMOUSE
-    const session_config_t *config = &input->session->config;
-    if (config->hardware_mouse) {
-        session_evmouse_disable(&input->evmouse);
-    }
-#endif
+    (void) input;
 }
 
 void session_input_screen_keyboard_closed(stream_input_t *input) {
-#if FEATURE_INPUT_EVMOUSE
-    const session_config_t *config = &input->session->config;
-    if (config->hardware_mouse) {
-        session_evmouse_enable(&input->evmouse);
-    }
-#endif
     stream_input_flush_pressed_keys(input);
 }

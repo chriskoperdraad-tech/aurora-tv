@@ -53,8 +53,6 @@ enum {
 typedef struct app_settings_t {
     STREAM_CONFIGURATION stream;
     int debug_level;
-    char *decoder;
-    char *audio_backend;
     char *audio_device;
     char *language;
     bool sops;
@@ -65,16 +63,11 @@ typedef struct app_settings_t {
     bool unsupported;
     bool quitappafter;
     bool autoresume;
-    bool viewonly;
-    bool absmouse;
-    bool hardware_mouse;
     bool virtual_mouse;
     int touchpad_mode;
     int touchpad_speed;
     bool touchpad_multitouch;
     bool touchpad_natural_scroll;
-    bool swap_abxy;
-    bool syskey_capture;
     /** webOS: remote Home during a stream goes to the host as Windows Home (VK_HOME) instead of
      * opening the TV home screen. Off by default (TV behaviour, as before v1.3.1). */
     bool home_key_to_host;
@@ -82,40 +75,14 @@ typedef struct app_settings_t {
     /** Negotiate HEVC/AV1 Main10 without requiring HDR (SDR 10-bit; less banding). */
     bool force_10bit;
     bool force_full_color_range; /* SDR only: request full-range YUV (0-255) from host. No effect when HDR is on. */
-    /** Report pad battery to host (Vibepollo/Sunshine virtual gamepads). Default on. */
-    bool report_gamepad_battery;
     bool hevc;
     /** Sunshine/Apollo: negotiate AV1 Main8/Main10 when decoder exposes SS4S_VIDEO_AV1. */
     bool av1;
-    /**
-     * When true (HEVC only), advertise CAPABILITY_SLICES_PER_FRAME (4–8) so the host can
-     * slice while encoding. Client still reassembles one whole AU before NDL Feed.
-     * Off by default — multi-slice bitstreams are device-dependent on webOS NDL.
-     */
-    bool hevc_sliced_frames;
-    /** Periodic HEVC IDR refresh interval in ms (0 = off, min 500 when enabled, step 500). */
-    int idr_refresh_interval_ms;
     /**
      * Retired. Future-PTS V-Sync made PAN hitch worse on C5. Always 0 (present
      * on arrival). Old render_queue_frames keys are ignored.
      */
     int render_queue_frames;
-    /**
-     * webOS NDL Opus passthrough (5.1): fixed lead on audio stamps, in ms. Buffers that much
-     * audio in the TV's plane so late/bunched packets do not cut out; sound trails picture
-     * by the same amount. 0 = stamp on arrival (old behaviour).
-     */
-    int audio_lead_ms;
-    /**
-     * webOS 5.1 audio path: NDL Opus passthrough or client PCM (escape hatch for eARC bars
-     * where passthrough cut out before sequential stamps, #80). SURROUND_51_*.
-     */
-    int surround_51_mode;
-    /**
-     * webOS NDL Opus plane: step each audio stamp one frame past the previous one instead of
-     * reusing the arrival millisecond (repeated stamps cut 5.1 passthrough, #80). Default on.
-     */
-    bool audio_sequential_pts;
     bool show_stats_on_start;
     bool show_stats_compact;
     /** On-screen log overlay preference (Yellow cycles Off/Live/Frozen). */
@@ -126,11 +93,6 @@ typedef struct app_settings_t {
      * 0 = omit (host default frame pacing).
      */
     int client_refresh_rate_x100;
-    /**
-     * When true on webOS, map preset 30/60/120/240 fps to NTSC fractional rates
-     * (e.g. 120 → 11988). When false, presets use integer fps (client_refresh_rate_x100 = 0).
-     */
-    bool use_ntsc_refresh;
     bool auto_adjust_bitrate;
     int abr_mode;
     /**
@@ -186,13 +148,13 @@ bool settings_save(app_settings_t *config);
 /** Same as settings_reconcile_refresh_rate: client_refresh_rate_x100 follows stream.fps, never the reverse. */
 void settings_sync_refresh_rate(app_settings_t *config);
 
-/** webOS: apply NTSC x100 only when use_ntsc_refresh for 30/60/120/240; else clear for presets. */
+/** webOS: presets stream at integer fps (no NTSC rate); a distinct Custom FPS rate is kept. */
 void settings_reconcile_refresh_rate(app_settings_t *config);
 
 /** NTSC refresh rate (Hz × 100) for a nominal FPS preset, or 0 if not mapped (e.g. 144). */
 int settings_ntsc_refresh_rate_x100_for_fps(int nominal_fps);
 
-/** On webOS, set or clear client_refresh_rate_x100 for a preset FPS based on use_ntsc_refresh. */
+/** On webOS, clear client_refresh_rate_x100 for a preset FPS (integer rate). */
 void settings_apply_ntsc_preset_refresh(app_settings_t *config, int nominal_fps);
 
 void settings_clear(app_settings_t *config);

@@ -309,7 +309,7 @@ void session_config_init(app_t *app, session_config_t *config, const SERVER_DATA
     if (resolved.stream.fps > 120) {
         resolved.stream.fps = 120;
         if (resolved.client_refresh_rate_x100 > 12000) {
-            resolved.client_refresh_rate_x100 = resolved.use_ntsc_refresh ? 11988 : 0;
+            resolved.client_refresh_rate_x100 = 0;
         }
     }
 #endif
@@ -326,9 +326,8 @@ void session_config_init(app_t *app, session_config_t *config, const SERVER_DATA
     config->touchpad_speed = app_config->touchpad_speed;
     config->touchpad_multitouch = app_config->touchpad_multitouch;
     config->touchpad_natural_scroll = app_config->touchpad_natural_scroll;
-    config->hardware_mouse = app_config->hardware_mouse;
     config->local_audio = app_config->localaudio;
-    config->view_only = app_config->viewonly;
+    config->view_only = false;
     config->sops = app_config->sops;
     if (app_config->stick_deadzone < 0) {
         config->stick_deadzone = 0;
@@ -337,7 +336,6 @@ void session_config_init(app_t *app, session_config_t *config, const SERVER_DATA
     } else {
         config->stick_deadzone = (uint8_t) app_config->stick_deadzone;
     }
-    config->report_gamepad_battery = app_config->report_gamepad_battery;
     config->auto_adjust_bitrate = app_config->auto_adjust_bitrate;
     config->abr_mode = app_config->abr_mode;
 

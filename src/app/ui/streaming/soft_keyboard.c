@@ -320,17 +320,17 @@ static void kbd_toggle_layer(soft_kbd_t *kbd, kbd_data_t *kd) {
 }
 
 static void kbd_send_key(soft_kbd_t *kbd, short vk, bool down) {
-    keyboard_input_send_key(kbd->input, vk, down, &kbd->mods, app_configuration->syskey_capture);
+    keyboard_input_send_key(kbd->input, vk, down, &kbd->mods, true);
 }
 
 static void kbd_send_key_shift(soft_kbd_t *kbd, short vk, bool down) {
     keyboard_modifier_state_t mods = kbd->mods;
     mods.shift = true;
-    keyboard_input_send_key(kbd->input, vk, down, &mods, app_configuration->syskey_capture);
+    keyboard_input_send_key(kbd->input, vk, down, &mods, true);
 }
 
 static void kbd_force_release(soft_kbd_t *kbd) {
-    keyboard_input_force_release_all_modifiers(kbd->input, app_configuration->syskey_capture);
+    keyboard_input_force_release_all_modifiers(kbd->input, true);
     memset(&kbd->mods, 0, sizeof(kbd->mods));
 }
 
@@ -377,7 +377,7 @@ static bool kbd_handle_meta_button(soft_kbd_t *kbd, kbd_data_t *kd, uint16_t btn
         kbd_update_modifier_visuals(kbd);
         return true;
     }
-    if ((vk == VK_LWIN || vk == VK_RWIN) && app_configuration->syskey_capture) {
+    if (vk == VK_LWIN || vk == VK_RWIN) {
         kbd->mods.win = !kbd->mods.win;
         keyboard_input_send_modifier(kbd->input, VK_LWIN, kbd->mods.win);
         kbd_update_modifier_visuals(kbd);
@@ -400,7 +400,7 @@ static void kbd_release_held_key(soft_kbd_t *kbd) {
     kbd->held_vk = 0;
     kbd->held_with_shift = false;
     const keyboard_modifier_state_t mods_before = kbd->mods;
-    keyboard_input_release_toggles(kbd->input, &kbd->mods, app_configuration->syskey_capture);
+    keyboard_input_release_toggles(kbd->input, &kbd->mods, true);
     if (kbd->layer == KBD_LAYER_ALPHA && kbd->upper_case != kbd->mods.shift) {
         /* set_map rebuilds and redraws all 59 keys: only when the case actually flipped
          * (one-shot Shift released), not on every keystroke. */
@@ -502,13 +502,13 @@ bool soft_keyboard_gamepad_shortcut(soft_kbd_gp_action_t action, bool pressed) {
         case SOFT_KBD_GP_ARROW_LEFT:
             kbd_send_key(kbd, VK_LEFT, pressed);
             if (!pressed) {
-                keyboard_input_release_toggles(kbd->input, &kbd->mods, app_configuration->syskey_capture);
+                keyboard_input_release_toggles(kbd->input, &kbd->mods, true);
             }
             return true;
         case SOFT_KBD_GP_ARROW_RIGHT:
             kbd_send_key(kbd, VK_RIGHT, pressed);
             if (!pressed) {
-                keyboard_input_release_toggles(kbd->input, &kbd->mods, app_configuration->syskey_capture);
+                keyboard_input_release_toggles(kbd->input, &kbd->mods, true);
             }
             return true;
         default:

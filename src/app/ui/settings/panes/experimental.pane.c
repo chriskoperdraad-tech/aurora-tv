@@ -17,15 +17,8 @@
 typedef struct experimental_pane_t {
     lv_fragment_t base;
     settings_controller_t *parent;
-    lv_obj_t *idr_checkbox;
-    lv_obj_t *idr_row;
-    lv_obj_t *idr_slider;
-    lv_obj_t *idr_value_label;
-    int idr_refresh_slider_value;
     lv_obj_t *abr_dropdown;
     pref_dropdown_int_entry_t abr_entries[3];
-    pref_dropdown_int_entry_t audio_lead_entries[7];
-    pref_dropdown_int_entry_t surround_51_entries[2];
 #if FEATURE_I18N_LANGUAGE_SETTINGS
     pref_dropdown_string_entry_t lang_entries[16];
     int lang_entries_len;
@@ -54,14 +47,6 @@ static void abr_state_update(experimental_pane_t *pane);
 
 static void abr_checkbox_cb(lv_event_t *e);
 
-static void idr_refresh_state_update(experimental_pane_t *pane);
-
-static void idr_checkbox_activate(lv_event_t *e);
-
-static void idr_refresh_checkbox_cb(lv_event_t *e);
-
-static void idr_refresh_slider_cb(lv_event_t *e);
-
 const lv_fragment_class_t settings_pane_experimental_cls = {
         .constructor_cb = pane_ctor,
         .create_obj_cb = create_obj,
@@ -74,18 +59,6 @@ static void pane_ctor(lv_fragment_t *self, void *args) {
     pane->abr_entries[0] = (pref_dropdown_int_entry_t) {locstr("Balanced"), 0, true};
     pane->abr_entries[1] = (pref_dropdown_int_entry_t) {locstr("Quality"), 1, false};
     pane->abr_entries[2] = (pref_dropdown_int_entry_t) {locstr("Low latency"), 2, false};
-    /* Deep entries test whether NDL drops packets it considers late (#80); each ms delays sound. */
-    pane->audio_lead_entries[0] = (pref_dropdown_int_entry_t) {"0 ms", 0, false};
-    pane->audio_lead_entries[1] = (pref_dropdown_int_entry_t) {"20 ms", 20, true};
-    pane->audio_lead_entries[2] = (pref_dropdown_int_entry_t) {"40 ms", 40, false};
-    pane->audio_lead_entries[3] = (pref_dropdown_int_entry_t) {"60 ms", 60, false};
-    pane->audio_lead_entries[4] = (pref_dropdown_int_entry_t) {"80 ms", 80, false};
-    pane->audio_lead_entries[5] = (pref_dropdown_int_entry_t) {"100 ms", 100, false};
-    pane->audio_lead_entries[6] = (pref_dropdown_int_entry_t) {"150 ms", 150, false};
-    pane->surround_51_entries[0] = (pref_dropdown_int_entry_t) {locstr("Off (Opus passthrough)"),
-                                                                 SURROUND_51_PASSTHROUGH, true};
-    pane->surround_51_entries[1] = (pref_dropdown_int_entry_t) {locstr("PCM (other soundbars)"),
-                                                                SURROUND_51_PCM, false};
 #if FEATURE_I18N_LANGUAGE_SETTINGS
     pane->lang_entries_len = 0;
     for (int i = 0; i18n_entry_at(i)->locale && pane->lang_entries_len < 16; i++) {
@@ -134,60 +107,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *full_range = pref_checkbox(view, locstr("Full range YUV (SDR only)"),
                                          &app_configuration->force_full_color_range, false);
     lv_obj_add_event_cb(full_range, reconnect_cb, LV_EVENT_VALUE_CHANGED, pane);
-
-    lv_obj_t *sliced = pref_checkbox(view, locstr("HEVC sliced frames"),
-                                     &app_configuration->hevc_sliced_frames, false);
-    lv_obj_add_event_cb(sliced, reconnect_cb, LV_EVENT_VALUE_CHANGED, pane);
-
-    lv_obj_t *idr_checkbox = lv_checkbox_create(view);
-    lv_checkbox_set_text(idr_checkbox, locstr("Periodic decoder refresh (HEVC)"));
-    lv_obj_set_size(idr_checkbox, LV_PCT(100), PREF_ROW_HEIGHT);
-    lv_obj_set_style_pad_hor(idr_checkbox, LV_DPX(16), 0);
-    lv_obj_set_style_pad_top(idr_checkbox, LV_DPX(12), 0);
-    lv_obj_set_style_pad_bottom(idr_checkbox, LV_DPX(8), 0);
-    lv_obj_set_style_radius(idr_checkbox, LV_DPX(8), 0);
-    if (app_configuration->idr_refresh_interval_ms >= 500) {
-        lv_obj_add_state(idr_checkbox, LV_STATE_CHECKED);
-    }
-    pane->idr_checkbox = idr_checkbox;
-    pane->idr_refresh_slider_value = app_configuration->idr_refresh_interval_ms >= 500
-            ? app_configuration->idr_refresh_interval_ms
-            : 10000;
-    pref_checkbox_prepare_for_dpad(idr_checkbox);
-    pane->idr_row = pref_focus_row(view, locstr("Refresh interval"));
-    pane->idr_value_label = lv_obj_get_child(pane->idr_row, 0);
-    lv_obj_t *idr_slider = pref_slider(pane->idr_row, &pane->idr_refresh_slider_value, 500, 60000, 500);
-    pref_style_inline_control(idr_slider);
-    pref_row_bind_control(pane->idr_row, idr_slider);
-    pane->idr_slider = idr_slider;
-    lv_obj_add_event_cb(idr_checkbox, idr_checkbox_activate, LV_EVENT_CLICKED, pane);
-    lv_obj_add_event_cb(idr_slider, idr_refresh_slider_cb, LV_EVENT_VALUE_CHANGED, pane);
-    idr_refresh_state_update(pane);
-
-#if TARGET_WEBOS
-    pref_header(view, locstr("Audio"));
-    lv_obj_t *lead_row = pref_focus_row(view, locstr("Audio buffer (5.1 passthrough)"));
-    lv_obj_t *lead_dd = pref_dropdown_int(lead_row, pane->audio_lead_entries,
-                                          sizeof(pane->audio_lead_entries) / sizeof(pane->audio_lead_entries[0]),
-                                          &app_configuration->audio_lead_ms, NULL);
-    pref_style_inline_control(lead_dd);
-    pref_row_bind_control(lead_row, lead_dd);
-    lv_obj_add_event_cb(lead_dd, reconnect_cb, LV_EVENT_VALUE_CHANGED, pane);
-
-    lv_obj_t *pcm_row = pref_focus_row(view, locstr("5.1 audio mode"));
-    lv_obj_t *pcm_dd = pref_dropdown_int(pcm_row, pane->surround_51_entries,
-                                         sizeof(pane->surround_51_entries) / sizeof(pane->surround_51_entries[0]),
-                                         &app_configuration->surround_51_mode, NULL);
-    pref_style_inline_control(pcm_dd);
-    pref_row_bind_control(pcm_row, pcm_dd);
-    lv_obj_add_event_cb(pcm_dd, reconnect_cb, LV_EVENT_VALUE_CHANGED, pane);
-    pref_desc_label(view, locstr("PCM avoids cuts on some soundbars but may mix channels on LG bars."), false);
-
-    lv_obj_t *seq_pts = pref_checkbox(view, locstr("Sequential audio timestamps"),
-                                      &app_configuration->audio_sequential_pts, false);
-    lv_obj_add_event_cb(seq_pts, reconnect_cb, LV_EVENT_VALUE_CHANGED, pane);
-    pref_desc_label(view, locstr("Fixes 5.1 passthrough cutting out. Turn off only to compare."), false);
-#endif
 
     pref_header(view, locstr("Bitrate"));
 
@@ -288,76 +207,4 @@ static void abr_checkbox_cb(lv_event_t *e) {
 static void on_show_logs_changed(lv_event_t *e) {
     (void) e;
     log_overlay_set_enabled(app_configuration->show_logs);
-}
-
-static void idr_refresh_state_update(experimental_pane_t *pane) {
-    const bool hevc_on = app_configuration->hevc;
-    const bool refresh_on = app_configuration->idr_refresh_interval_ms >= 500;
-    if (refresh_on) {
-        lv_obj_add_state(pane->idr_checkbox, LV_STATE_CHECKED);
-    } else {
-        lv_obj_clear_state(pane->idr_checkbox, LV_STATE_CHECKED);
-    }
-    if (!hevc_on) {
-        lv_obj_add_state(pane->idr_checkbox, LV_STATE_DISABLED);
-        lv_obj_add_state(pane->idr_row, LV_STATE_DISABLED);
-        lv_obj_add_state(pane->idr_slider, LV_STATE_DISABLED);
-    } else {
-        lv_obj_clear_state(pane->idr_checkbox, LV_STATE_DISABLED);
-        if (refresh_on) {
-            lv_obj_clear_state(pane->idr_row, LV_STATE_DISABLED);
-            lv_obj_clear_state(pane->idr_slider, LV_STATE_DISABLED);
-        } else {
-            lv_obj_add_state(pane->idr_row, LV_STATE_DISABLED);
-            lv_obj_add_state(pane->idr_slider, LV_STATE_DISABLED);
-        }
-    }
-    if (refresh_on) {
-        lv_label_set_text_fmt(pane->idr_value_label, "%s - %.1f s",
-                              locstr("Refresh interval"),
-                              app_configuration->idr_refresh_interval_ms / 1000.0);
-    } else {
-        lv_label_set_text(pane->idr_value_label, locstr("Refresh interval"));
-    }
-}
-
-static void idr_checkbox_activate(lv_event_t *e) {
-    if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
-        return;
-    }
-    lv_obj_t *cb = lv_event_get_current_target(e);
-    if (lv_obj_has_state(cb, LV_STATE_CHECKED)) {
-        lv_obj_clear_state(cb, LV_STATE_CHECKED);
-    } else {
-        lv_obj_add_state(cb, LV_STATE_CHECKED);
-    }
-    idr_refresh_checkbox_cb(e);
-}
-
-static void idr_refresh_checkbox_cb(lv_event_t *e) {
-    experimental_pane_t *pane = lv_event_get_user_data(e);
-    lv_obj_t *cb = lv_event_get_current_target(e);
-    if (lv_obj_has_state(cb, LV_STATE_CHECKED)) {
-        if (pane->idr_refresh_slider_value < 500) {
-            pane->idr_refresh_slider_value = 10000;
-        }
-        app_configuration->idr_refresh_interval_ms = pane->idr_refresh_slider_value;
-        if (pane->parent) {
-            pane->parent->needs_stream_reconnect = true;
-        }
-    } else {
-        app_configuration->idr_refresh_interval_ms = 0;
-    }
-    idr_refresh_state_update(pane);
-}
-
-static void idr_refresh_slider_cb(lv_event_t *e) {
-    experimental_pane_t *pane = lv_event_get_user_data(e);
-    if (app_configuration->idr_refresh_interval_ms >= 500) {
-        app_configuration->idr_refresh_interval_ms = pane->idr_refresh_slider_value;
-        if (pane->parent) {
-            pane->parent->needs_stream_reconnect = true;
-        }
-    }
-    idr_refresh_state_update(pane);
 }

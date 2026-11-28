@@ -46,12 +46,6 @@ int session_worker(session_t *session) {
     session->webos_game_mode = NULL;
 #endif
 
-#if FEATURE_INPUT_EVMOUSE
-    if (!session->config.view_only && session->config.hardware_mouse) {
-        session_evmouse_wait_ready(&session->input.evmouse);
-    }
-#endif
-
 #if TARGET_WEBOS
     /* USB/net buffers must land before UDP sockets (LiStartConnection). */
     stream_prio = webos_stream_priority_enter();
@@ -133,10 +127,8 @@ int session_worker(session_t *session) {
     setenv("SS4S_PANEL_PHASE_PACING", "0", 1);
     setenv("SS4S_PAUSE_AT_DECODE_TIME", "0", 1);
     /* NDL Opus plane jitter slack; read by the NDL module when audio opens. */
-    char audio_lead[8];
-    snprintf(audio_lead, sizeof(audio_lead), "%d", app_configuration->audio_lead_ms);
-    setenv("SS4S_NDL_AUDIO_LEAD_MS", audio_lead, 1);
-    setenv("SS4S_NDL_AUDIO_SEQUENTIAL_PTS", app_configuration->audio_sequential_pts ? "1" : "0", 1);
+    setenv("SS4S_NDL_AUDIO_LEAD_MS", "20", 1);
+    setenv("SS4S_NDL_AUDIO_SEQUENTIAL_PTS", "1", 1);
 #endif
 
     /* Rubylight paces video by its own route unless the client says it is on

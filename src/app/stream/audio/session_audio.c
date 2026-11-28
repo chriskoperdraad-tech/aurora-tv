@@ -53,13 +53,6 @@ static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATIO
                          opusConfig->mapping[3], opusConfig->mapping[4], opusConfig->mapping[5]);
     }
     int pcm_layout = SURROUND_51_PASSTHROUGH;
-#if TARGET_WEBOS
-    /* Opt-in escape hatch (#80): NDL Opus 5.1 cuts out on some eARC bars while PCM does not.
-     * Passthrough stays the default because it is the verified 5.1 speaker mapping. */
-    if (opusConfig->channelCount == 6 && app_configuration != NULL) {
-        pcm_layout = app_configuration->surround_51_mode;
-    }
-#endif
     if (pcm_layout == SURROUND_51_PASSTHROUGH && session->audio_cap.codecs & SS4S_AUDIO_OPUS &&
         SS4S_GetAudioPreferredCodecs(&info) & SS4S_AUDIO_OPUS) {
         codec = SS4S_AUDIO_OPUS;
@@ -231,7 +224,7 @@ void session_audio_prepare_callbacks(void) {
      *
      * Only PCM mode decodes Opus here; keep that off the receive thread (#59, #66).
      */
-    bool client_decode = app_configuration != NULL && app_configuration->surround_51_mode == SURROUND_51_PCM;
+    const bool client_decode = false;
     ss4s_aud_callbacks.capabilities = client_decode ? 0 : CAPABILITY_DIRECT_SUBMIT;
     commons_log_info("Session", "Audio feed on %s", client_decode ? "Limelight decoder thread" : "receive thread");
 #endif

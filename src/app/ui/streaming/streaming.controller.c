@@ -580,7 +580,7 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
     stats_bind(controller);
 
     /* Grab keyboard for the stream so USB F-keys / Home / Insert are not eaten by the
-     * compositor (webOS) or the desktop WM. On desktop, honor syskey_capture; on webOS
+     * compositor (webOS) or the desktop WM. Always grab while streaming; on webOS
      * always grab while streaming — F1–F12/Insert need it regardless of Meta capture. */
 #if defined(TARGET_WEBOS)
     SDL_SetWindowGrab(controller->global->ui.window, SDL_TRUE);
@@ -588,12 +588,10 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
     SDL_SetWindowKeyboardGrab(controller->global->ui.window, SDL_TRUE);
 #endif
 #else
-    if (controller->global->settings.syskey_capture) {
-        SDL_SetWindowGrab(controller->global->ui.window, SDL_TRUE);
+    SDL_SetWindowGrab(controller->global->ui.window, SDL_TRUE);
 #if SDL_VERSION_ATLEAST(2, 0, 16)
-        SDL_SetWindowKeyboardGrab(controller->global->ui.window, SDL_TRUE);
+    SDL_SetWindowKeyboardGrab(controller->global->ui.window, SDL_TRUE);
 #endif
-    }
 #endif
 #if TARGET_WEBOS
     /* AURORA_HIDE_OVERLAY=1 or /tmp/aurora_hide_overlay.enable: A/B video plane only.

@@ -47,7 +47,6 @@ typedef struct {
     /** Set when Back closes an open dropdown; suppresses closing the pane popup on the same press. */
     bool suppress_pane_back;
     /* SS4S modules are picked once at startup (libs_init): backend changes need a relaunch. */
-    bool needs_app_restart;
     /* Tick when suppress_pane_back was armed; it only covers the close request of that press. */
     uint32_t suppress_pane_back_tick;
 

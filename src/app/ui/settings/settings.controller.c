@@ -107,8 +107,6 @@ static void stream_reconnect_confirm_cb(lv_event_t *e);
 
 static void locale_restart_confirm_cb(lv_event_t *e);
 
-static void backend_restart_confirm_cb(lv_event_t *e);
-
 static void settings_apply_locale_if_needed(settings_controller_t *controller);
 
 static void pane_child_added(lv_event_t *e);
@@ -1015,16 +1013,6 @@ static bool settings_try_close(settings_controller_t *fragment) {
         return true;
     }
 #endif
-    if (fragment->needs_app_restart) {
-        static const char *btn_txts[] = {translatable("Later"), translatable("Restart app"), ""};
-        lv_obj_t *msgbox = lv_msgbox_create_i18n(NULL, NULL,
-                                                 locstr("Audio and video backend changes take effect after "
-                                                        "restarting the app. Restart now?"),
-                                                 btn_txts, false);
-        lv_obj_center(msgbox);
-        lv_obj_add_event_cb(msgbox, backend_restart_confirm_cb, LV_EVENT_VALUE_CHANGED, fragment);
-        return true;
-    }
     if (fragment->needs_stream_reconnect && fragment->app->session != NULL && session_is_streaming(fragment->app->session)) {
         static const char *btn_txts[] = {translatable("Later"), translatable("Reconnect streaming"), ""};
         lv_obj_t *msgbox =
@@ -1062,18 +1050,6 @@ static void locale_restart_confirm_cb(lv_event_t *e) {
     lv_msgbox_close_async(msgbox);
     fragment->needs_locale_reapply = false;
     i18n_setlocale(app_configuration->language);
-    settings_finish_close(fragment);
-    if (restart) {
-        app_request_exit();
-    }
-}
-
-static void backend_restart_confirm_cb(lv_event_t *e) {
-    settings_controller_t *fragment = lv_event_get_user_data(e);
-    lv_obj_t *msgbox = lv_event_get_current_target(e);
-    const bool restart = lv_msgbox_get_active_btn(msgbox) == 1;
-    lv_msgbox_close_async(msgbox);
-    fragment->needs_app_restart = false;
     settings_finish_close(fragment);
     if (restart) {
         app_request_exit();

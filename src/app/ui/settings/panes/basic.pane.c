@@ -4,12 +4,10 @@
 #include "pref_obj.h"
 #include "pref_fps.h"
 #include "pref_res.h"
-#include "av_pane.h"
 #include "ui/settings/settings.controller.h"
 
 #include "util/i18n.h"
 #include "ss4s.h"
-#include "ss4s_modules.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,19 +27,9 @@ typedef struct {
     lv_obj_t *av1_checkbox;
     lv_obj_t *hdr_checkbox;
     lv_obj_t *force_10bit_checkbox;
-
-    pref_dropdown_string_entry_t *vdec_entries;
-    int vdec_entries_len;
-    pref_dropdown_string_entry_t *adec_entries;
-    int adec_entries_len;
-
-    pref_dropdown_int_entry_t surround_entries[3];
-    int surround_entries_len;
 } basic_pane_t;
 
 static void pane_ctor(lv_fragment_t *self, void *args);
-
-static void pane_dtor(lv_fragment_t *self);
 
 static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container);
 
@@ -57,13 +45,8 @@ static void hdr_state_update_cb(lv_event_t *e);
 
 static void codec_checkbox_cb(lv_event_t *e);
 
-static void module_changed_cb(lv_event_t *e);
-
-static void backend_changed_cb(lv_event_t *e);
-
 const lv_fragment_class_t settings_pane_basic_cls = {
     .constructor_cb = pane_ctor,
-    .destructor_cb = pane_dtor,
     .create_obj_cb = create_obj,
     .instance_size = sizeof(basic_pane_t),
 };
@@ -81,49 +64,6 @@ static const pref_dropdown_int_entry_t launcher_grid_entries[] = {
 static void pane_ctor(lv_fragment_t *self, void *args) {
     basic_pane_t *pane = (basic_pane_t *) self;
     pane->parent = args;
-    app_t *app = pane->parent->app;
-
-    array_list_t modules = app->ss4s.modules;
-    pane->vdec_entries = calloc(modules.size + 1, sizeof(pref_dropdown_string_entry_t));
-    set_decoder_entry(&pane->vdec_entries[pane->vdec_entries_len++], locstr("Auto"), "auto", true);
-    for (int module_idx = 0; module_idx < modules.size; module_idx++) {
-        const SS4S_ModuleInfo *info = array_list_get(&modules, module_idx);
-        const char *group = SS4S_ModuleInfoGetGroup(info);
-        if (info->has_video && !contains_decoder_group(pane->vdec_entries, pane->vdec_entries_len, group)) {
-            set_decoder_entry(&pane->vdec_entries[pane->vdec_entries_len++], info->name, group, false);
-        }
-    }
-    pane->adec_entries = calloc(modules.size + 1, sizeof(pref_dropdown_string_entry_t));
-    set_decoder_entry(&pane->adec_entries[pane->adec_entries_len++], locstr("Auto"), "auto", true);
-    for (int module_idx = 0; module_idx < modules.size; module_idx++) {
-        const SS4S_ModuleInfo *info = array_list_get(&modules, module_idx);
-        const char *group = SS4S_ModuleInfoGetGroup(info);
-        if (info->has_audio && !contains_decoder_group(pane->adec_entries, pane->adec_entries_len, group)) {
-            set_decoder_entry(&pane->adec_entries[pane->adec_entries_len++], info->name, group, false);
-        }
-    }
-
-    unsigned int supported_ch = app->ss4s.audio_cap.maxChannels;
-    if (supported_ch < 6) {
-        supported_ch = 8;
-    }
-    for (int i = 0; i < (int) audio_config_len; i++) {
-        audio_config_entry_t config = audio_configs[i];
-        if (supported_ch < CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(config.configuration)) {
-            continue;
-        }
-        pref_dropdown_int_entry_t *entry = &pane->surround_entries[pane->surround_entries_len];
-        entry->name = locstr(config.name);
-        entry->value = config.configuration;
-        entry->fallback = config.configuration == AUDIO_CONFIGURATION_STEREO;
-        pane->surround_entries_len++;
-    }
-}
-
-static void pane_dtor(lv_fragment_t *self) {
-    basic_pane_t *pane = (basic_pane_t *) self;
-    free(pane->vdec_entries);
-    free(pane->adec_entries);
 }
 
 static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
@@ -183,13 +123,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     pref_row_bind_control(br_row, bitrate_slider);
     update_bitrate_label(pane);
 
-    lv_obj_t *vdec_row = pref_focus_row(view, locstr("Video backend"));
-    lv_obj_t *vdec_dropdown = pref_dropdown_string(vdec_row, pane->vdec_entries, pane->vdec_entries_len,
-                                                   &app_configuration->decoder);
-    pref_style_inline_control(vdec_dropdown);
-    pref_row_bind_control(vdec_row, vdec_dropdown);
-    lv_obj_add_event_cb(vdec_dropdown, backend_changed_cb, LV_EVENT_VALUE_CHANGED, pane);
-
     lv_obj_t *hevc_checkbox = pref_checkbox(view, locstr("HEVC"), &app_configuration->hevc, false);
     pane->hevc_checkbox = hevc_checkbox;
     lv_obj_add_event_cb(hevc_checkbox, codec_checkbox_cb, LV_EVENT_VALUE_CHANGED, pane);
@@ -210,19 +143,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(pane->force_10bit_checkbox, hdr_state_update_cb, LV_EVENT_VALUE_CHANGED, pane);
     hdr_state_update(pane);
 
-    lv_obj_t *audio_row = pref_focus_row(view, locstr("Audio"));
-    lv_obj_t *ch_dropdown = pref_dropdown_int(audio_row, pane->surround_entries, pane->surround_entries_len,
-                                              &app_configuration->stream.audioConfiguration, NULL);
-    pref_style_inline_control(ch_dropdown);
-    pref_row_bind_control(audio_row, ch_dropdown);
-    lv_obj_add_event_cb(ch_dropdown, module_changed_cb, LV_EVENT_VALUE_CHANGED, pane);
-
-    lv_obj_t *adec_row = pref_focus_row(view, locstr("Audio backend"));
-    lv_obj_t *adec_dropdown = pref_dropdown_string(adec_row, pane->adec_entries, pane->adec_entries_len,
-                                                   &app_configuration->audio_backend);
-    pref_style_inline_control(adec_dropdown);
-    pref_row_bind_control(adec_row, adec_dropdown);
-    lv_obj_add_event_cb(adec_dropdown, backend_changed_cb, LV_EVENT_VALUE_CHANGED, pane);
     lv_obj_t *grid_row = pref_focus_row(view, locstr("Game grid"));
     lv_obj_t *grid_dropdown = pref_dropdown_int(grid_row, launcher_grid_entries,
                                                 sizeof(launcher_grid_entries) / sizeof(launcher_grid_entries[0]),
@@ -282,17 +202,4 @@ static void codec_checkbox_cb(lv_event_t *e) {
         lv_obj_clear_state(pane->av1_checkbox, LV_STATE_CHECKED);
     }
     hdr_state_update(pane);
-}
-
-static void module_changed_cb(lv_event_t *e) {
-    basic_pane_t *pane = lv_event_get_user_data(e);
-    settings_controller_t *parent = pane->parent;
-    parent->needs_stream_reconnect = true;
-    hdr_state_update(pane);
-}
-
-static void backend_changed_cb(lv_event_t *e) {
-    basic_pane_t *pane = lv_event_get_user_data(e);
-    pane->parent->needs_app_restart = true;
-    module_changed_cb(e);
 }
