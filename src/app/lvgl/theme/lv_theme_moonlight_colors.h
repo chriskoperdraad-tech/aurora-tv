@@ -2,18 +2,26 @@
 
 #include "lvgl.h"
 
-/** AMOLED palette: pure black base, blue accent. */
-#define ML_COLOR_BG           0x000000
-#define ML_COLOR_SURFACE      0x121212
-#define ML_COLOR_SURFACE_ALT  0x1A1A1A
-#define ML_COLOR_SURFACE_HI   0x242424
-#define ML_COLOR_BORDER       0x2A2A2A
-#define ML_COLOR_PRIMARY      0x2563EB
-#define ML_COLOR_PRIMARY_DIM  0x1D4ED8
-/** Focus ring: a lighter blue than the accent so focus still reads on selected items. */
-#define ML_COLOR_FOCUS        0x3B82F6
-#define ML_COLOR_TEXT         0xF5F5F5
-#define ML_COLOR_TEXT_MUTED   0x9CA3AF
+/**
+ * Eigen variant: "Obsidian Cinema" palette from Nightjar (Rubylight client/design/tokens.json, GPL-3.0).
+ * Near-black neutral surfaces; amber only for Play, focus and selection.
+ */
+#define ML_COLOR_BG           0x050608 /* color.canvasTv */
+#define ML_COLOR_SURFACE      0x101218 /* color.surface */
+#define ML_COLOR_SURFACE_ALT  0x181B24 /* color.surfaceHigh */
+#define ML_COLOR_SURFACE_HI   0x222632 /* color.surfaceHighest */
+#define ML_COLOR_BORDER       0x2E3341 /* color.surfaceBright, used as hairline */
+#define ML_COLOR_PRIMARY      0xF5B041 /* color.moon: the amber accent */
+/** Selection container: dark amber (tint.selected.fill without its alpha), text ML_COLOR_ON_SELECTED. */
+#define ML_COLOR_PRIMARY_DIM  0x6B4708
+/** Focus ring (focus.ringColor): a lighter amber so focus still reads on selected items. */
+#define ML_COLOR_FOCUS        0xFFB94D
+#define ML_COLOR_TEXT         0xF5F7FA /* color.label */
+#define ML_COLOR_TEXT_MUTED   0xC7CDD9 /* color.labelSecondary */
+/** Ink on an amber fill (color.onMoon). */
+#define ML_COLOR_ON_ACCENT    0x1A1000
+/** Text on the selection container (color.onSelected). */
+#define ML_COLOR_ON_SELECTED  0xFFD591
 
 static inline lv_color_t ml_color_hex(uint32_t c) {
     return lv_color_hex(c);

@@ -109,7 +109,11 @@ void app_ui_open(app_ui_t *ui, bool open_launcher, const app_launch_params_t *pa
     disp->bg_opa = 0;
     ui->disp = disp;
 
-    lv_theme_t *parent_theme = lv_disp_get_theme(ui->disp);
+    /* Eigen variant: LVGL's base theme (switches, checkboxes, arcs) in the Nightjar palette instead of the
+     * blue/red it gets when the display registers. */
+    lv_theme_t *parent_theme = lv_theme_default_init(ui->disp, ml_color_hex(ML_COLOR_PRIMARY),
+                                                     ml_color_hex(ML_COLOR_PRIMARY_DIM), LV_THEME_DEFAULT_DARK,
+                                                     LV_FONT_DEFAULT);
     ui->theme.color_primary = ml_color_hex(ML_COLOR_PRIMARY);
     ui->theme.color_secondary = ml_color_hex(ML_COLOR_PRIMARY_DIM);
     (void) parent_theme;

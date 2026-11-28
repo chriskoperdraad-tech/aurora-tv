@@ -80,7 +80,7 @@ void appitem_style_init(appitem_styles_t *style) {
     lv_style_set_clip_corner(&style->cover, true);
     lv_style_set_border_width(&style->cover, 0);
     lv_style_set_shadow_opa(&style->cover, LV_OPA_TRANSP);
-    lv_style_set_outline_color(&style->cover, ml_color_hex(ML_COLOR_PRIMARY));
+    lv_style_set_outline_color(&style->cover, ml_color_hex(ML_COLOR_FOCUS));
     lv_style_set_outline_width(&style->cover, LV_DPX(4));
     lv_style_set_outline_opa(&style->cover, LV_OPA_TRANSP);
     lv_style_set_outline_pad(&style->cover, LV_DPX(3));
@@ -91,10 +91,10 @@ void appitem_style_init(appitem_styles_t *style) {
     lv_style_set_radius(&style->btn, LV_RADIUS_CIRCLE);
     lv_style_set_bg_color(&style->btn, ml_color_hex(ML_COLOR_PRIMARY));
     lv_style_set_bg_opa(&style->btn, LV_OPA_COVER);
-    lv_style_set_text_color(&style->btn, ml_color_hex(ML_COLOR_TEXT));
+    lv_style_set_text_color(&style->btn, ml_color_hex(ML_COLOR_ON_ACCENT));
     lv_style_set_border_opa(&style->btn, LV_OPA_TRANSP);
     lv_style_set_text_font(&style->btn, lv_theme_moonlight_get_iconfont_large(lv_scr_act()));
-    lv_style_set_shadow_width(&style->btn, LV_DPX(8));
+    lv_style_set_shadow_width(&style->btn, 0);
     lv_style_set_shadow_color(&style->btn, ml_color_hex(ML_COLOR_PRIMARY));
     lv_style_set_shadow_opa(&style->btn, LV_OPA_50);
     /* Temporary solution for LVGL 8.3.0 */

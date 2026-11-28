@@ -72,7 +72,7 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
         lv_obj_set_style_flex_cross_place(obj, LV_FLEX_ALIGN_CENTER, 0);
         lv_obj_t *parent = lv_obj_get_parent(obj);
         if (parent == NULL || !lv_obj_check_type(parent, &lv_msgbox_class)) {
-            lv_obj_set_style_radius(obj, LV_DPX(12), 0);
+            lv_obj_set_style_radius(obj, LV_DPX(16), 0);
             lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_SURFACE_ALT), 0);
             lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
             lv_obj_set_style_shadow_width(obj, 0, 0);
@@ -80,9 +80,9 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
             lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_SURFACE_HI), LV_STATE_FOCUSED);
             /* One focus colour across the app (settings and launcher already use FOCUS). */
             lv_obj_set_style_outline_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_STATE_FOCUS_KEY);
-            lv_obj_set_style_outline_width(obj, LV_DPX(2), LV_STATE_FOCUS_KEY);
+            lv_obj_set_style_outline_width(obj, LV_DPX(3), LV_STATE_FOCUS_KEY);
             lv_obj_set_style_outline_opa(obj, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
-            lv_obj_set_style_outline_pad(obj, LV_DPX(2), LV_STATE_FOCUS_KEY);
+            lv_obj_set_style_outline_pad(obj, LV_DPX(3), LV_STATE_FOCUS_KEY);
             lv_obj_set_style_transform_width(obj, LV_DPX(2), LV_STATE_FOCUS_KEY);
             lv_obj_set_style_transform_height(obj, LV_DPX(2), LV_STATE_FOCUS_KEY);
             lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_TEXT), 0);
@@ -126,7 +126,7 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
         lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_TEXT), 0);
         lv_obj_set_style_border_color(obj, ml_color_hex(ML_COLOR_BORDER), 0);
         lv_obj_set_style_border_width(obj, LV_DPX(1), 0);
-        lv_obj_set_style_radius(obj, LV_DPX(10), 0);
+        lv_obj_set_style_radius(obj, LV_DPX(16), 0);
         lv_obj_set_style_border_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_STATE_FOCUSED);
         lv_obj_add_event_cb(obj, lv_start_text_input, LV_EVENT_FOCUSED, theme);
         lv_obj_add_event_cb(obj, lv_stop_text_input, LV_EVENT_DEFOCUSED, theme);
@@ -139,7 +139,7 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
         lv_obj_set_style_min_width(obj, LV_PCT(40), 0);
         lv_obj_set_style_max_width(obj, LV_PCT(60), 0);
         lv_obj_set_style_flex_main_place(obj, LV_FLEX_ALIGN_END, 0);
-        lv_obj_set_style_radius(obj, LV_DPX(20), 0);
+        lv_obj_set_style_radius(obj, LV_DPX(28), 0);
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_SURFACE), 0);
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(obj, ml_color_hex(ML_COLOR_BORDER), 0);
@@ -173,6 +173,8 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
             lv_obj_set_style_border_width(obj, 0, LV_PART_ITEMS);
             lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
             lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_FOCUS), LV_PART_ITEMS | LV_STATE_PRESSED);
+            lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_ACCENT), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+            lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_ACCENT), LV_PART_ITEMS | LV_STATE_PRESSED);
             lv_obj_set_style_outline_width(obj, 0, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
         }
     } else if (lv_obj_check_type(obj, &lv_dropdown_class)) {
@@ -183,7 +185,7 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
         lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_TEXT), 0);
         lv_obj_set_style_border_color(obj, ml_color_hex(ML_COLOR_BORDER), 0);
         lv_obj_set_style_border_width(obj, LV_DPX(1), 0);
-        lv_obj_set_style_radius(obj, LV_DPX(10), 0);
+        lv_obj_set_style_radius(obj, LV_DPX(16), 0);
     } else if (lv_obj_check_type(obj, &lv_dropdownlist_class)) {
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_SURFACE), 0);
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
@@ -194,11 +196,11 @@ static void apply_cb(lv_theme_t *theme, lv_obj_t *obj) {
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_SURFACE_HI), LV_PART_SELECTED);
         lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_TEXT), LV_PART_SELECTED);
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_PRIMARY_DIM), LV_PART_SELECTED | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(obj, ml_color_hex(ML_COLOR_ON_SELECTED), LV_PART_SELECTED | LV_STATE_CHECKED);
     } else if (lv_obj_check_type(obj, &lv_checkbox_class)) {
         lv_obj_set_style_text_font(obj, lv_theme_moonlight_get_iconfont_large(obj),
                                    LV_PART_INDICATOR | LV_STATE_CHECKED);
     } else if (lv_obj_check_type(obj, &lv_slider_class)) {
-        lv_obj_add_style(obj, &knob_shadow, LV_PART_KNOB);
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_PRIMARY), LV_PART_INDICATOR);
         lv_obj_set_style_bg_color(obj, ml_color_hex(ML_COLOR_TEXT), LV_PART_KNOB);
     }

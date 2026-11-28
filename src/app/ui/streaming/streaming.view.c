@@ -252,7 +252,7 @@ void streaming_styles_init(streaming_controller_t *controller) {
     lv_style_set_pad_hor(&controller->overlay_button_style, LV_DPX(15));
     lv_style_set_pad_ver(&controller->overlay_button_style, LV_DPX(10));
     lv_style_init(&controller->overlay_button_style_focused);
-    lv_style_set_outline_color(&controller->overlay_button_style_focused, lv_palette_lighten(LV_PALETTE_BLUE, 3));
+    lv_style_set_outline_color(&controller->overlay_button_style_focused, lv_color_hex(0xFFB94D)); /* focus.ringColor */
 
     lv_style_init(&controller->overlay_button_label_style);
     lv_style_set_text_font(&controller->overlay_button_label_style, theme->font_small);
