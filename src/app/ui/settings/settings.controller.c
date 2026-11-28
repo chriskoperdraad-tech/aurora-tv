@@ -35,11 +35,13 @@ typedef struct {
 } settings_entry_t;
 
 static const settings_entry_t entries[] = {
-        /* punktfunk-style: one compact Stream list, then slim side panes */
-        {MAT_SYMBOL_SETTINGS,        translatable("Stream"),       &settings_pane_basic_cls},
-        {MAT_SYMBOL_SPORTS_ESPORTS,  translatable("Input"),        &settings_pane_input_cls},
-        {MAT_SYMBOL_DESKTOP_WINDOWS, translatable("Host"),         &settings_pane_host_cls},
-        {MAT_SYMBOL_TUNE,            translatable("Experimental"), &settings_pane_experimental_cls},
+        /* Nightjar-style: the main page (entry 0) is shown inline and holds the "More ..."
+         * rows; the other entries open from those rows in a popup. */
+        {MAT_SYMBOL_SETTINGS,        translatable("Settings"),      &settings_pane_basic_cls},
+        {MAT_SYMBOL_SPORTS_ESPORTS,  translatable("More controls"), &settings_pane_input_cls},
+        {MAT_SYMBOL_ONDEMAND_VIDEO,  translatable("Streaming"),     &settings_pane_streaming_cls},
+        {MAT_SYMBOL_TUNE,            translatable("Advanced"),      &settings_pane_advanced_cls},
+        {MAT_SYMBOL_INFO,            translatable("Debug"),         &settings_pane_debug_cls},
 };
 static const int entries_len = sizeof(entries) / sizeof(settings_entry_t);
 
@@ -1672,9 +1674,15 @@ static void embed_open_submenu_cb(lv_event_t *e) {
     }
 }
 
-static lv_obj_t *embed_add_submenu_row(lv_obj_t *parent, settings_controller_t *c,
-                                       const char *icon, const char *title,
-                                       const lv_fragment_class_t *cls) {
+lv_obj_t *settings_add_submenu_row(settings_controller_t *c, lv_obj_t *parent, const lv_fragment_class_t *cls) {
+    const char *icon = NULL, *title = "";
+    for (int i = 1; i < entries_len; i++) {
+        if (entries[i].cls == cls) {
+            icon = entries[i].icon;
+            title = locstr(entries[i].name);
+            break;
+        }
+    }
     lv_obj_t *btn = lv_btn_create(parent);
     lv_obj_set_width(btn, LV_PCT(100));
     lv_obj_set_height(btn, PREF_ROW_HEIGHT);
@@ -1732,7 +1740,7 @@ static void on_launcher_embedded_view_created(settings_controller_t *controller)
     lv_group_add_obj(controller->detail_group, controller->close_btn);
     lv_obj_add_event_cb(controller->close_btn, embed_cancel_cb, LV_EVENT_CANCEL, controller);
 
-    /* Main stream settings inline (punktfunk-style single list). */
+    /* Main page inline; it adds its own "More ..." rows (settings_add_submenu_row). */
     lv_obj_t *section = lv_obj_create(controller->detail);
     lv_obj_remove_style_all(section);
     lv_obj_set_width(section, LV_PCT(100));
@@ -1745,15 +1753,6 @@ static void on_launcher_embedded_view_created(settings_controller_t *controller)
     controller->embed_pane = pane;
     embed_popup_attach_key_handlers(section, controller);
     embed_popup_add_objs_recursive(section, controller->detail_group);
-
-    /* punktfunk-style action rows (no "More" chrome) — Input / Host / Experimental */
-    for (int i = 1; i < entries_len; i++) {
-        lv_obj_t *row = embed_add_submenu_row(controller->detail, controller,
-                                              entries[i].icon, locstr(entries[i].name),
-                                              entries[i].cls);
-        lv_group_add_obj(controller->detail_group, row);
-        embed_popup_attach_key_handlers(row, controller);
-    }
 
     app_input_push_modal_group(&controller->app->ui.input, controller->detail_group);
     embed_focus_first_setting(controller);

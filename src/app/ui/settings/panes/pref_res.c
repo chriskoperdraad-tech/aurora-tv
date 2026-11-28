@@ -358,3 +358,22 @@ static void populate_dialog_btn(pref_resolution_ctx_t *ctx) {
     }
 }
 
+
+void pref_dropdown_res_sync(lv_obj_t *dropdown) {
+    pref_resolution_ctx_t *ctx = lv_obj_get_event_user_data(dropdown, dropdown_delete_cb);
+    if (ctx == NULL) {
+        return;
+    }
+    /* The last entry is "Custom Resolution"; only the built-in ones can match. */
+    for (int i = 0; i < ctx->num_entries - 1; i++) {
+        if (ctx->entries[i].value_a == *ctx->w_ref && ctx->entries[i].value_b == *ctx->h_ref) {
+            lv_dropdown_set_selected(dropdown, i);
+            lv_dropdown_set_text(dropdown, NULL);
+            ctx->selected_index = i;
+            return;
+        }
+    }
+    snprintf(ctx->custom_res_text, sizeof(ctx->custom_res_text), locstr("%d * %d (Custom)"), *ctx->w_ref,
+             *ctx->h_ref);
+    lv_dropdown_set_text(dropdown, ctx->custom_res_text);
+}

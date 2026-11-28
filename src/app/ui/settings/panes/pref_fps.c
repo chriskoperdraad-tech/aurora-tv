@@ -237,3 +237,28 @@ static void cus_fps_input_key_cb(lv_event_t *e) {
     lv_group_focus_obj(lv_msgbox_get_btns(msgbox));
 }
 
+
+void pref_dropdown_fps_sync(lv_obj_t *dropdown) {
+    pref_dropdown_fps_ctx_t *ctx = lv_obj_get_event_user_data(dropdown, dropdown_delete_cb);
+    if (ctx == NULL) {
+        return;
+    }
+    const bool custom_rate = ctx->refresh_rate_x100_ref != NULL &&
+                             pref_fps_is_custom_rate(*ctx->value_ref, *ctx->refresh_rate_x100_ref);
+    /* The last entry is "Custom FPS"; only the preset rates can match. */
+    for (int i = 0; i < ctx->num_entries - 1 && !custom_rate; i++) {
+        if (ctx->entries[i].value == *ctx->value_ref) {
+            lv_dropdown_set_selected(dropdown, i);
+            lv_dropdown_set_text(dropdown, NULL);
+            ctx->selected_index = i;
+            return;
+        }
+    }
+    if (custom_rate) {
+        snprintf(ctx->custom_fps_text, sizeof(ctx->custom_fps_text), locstr("%.2f FPS (Custom)"),
+                 *ctx->refresh_rate_x100_ref / 100.0);
+    } else {
+        snprintf(ctx->custom_fps_text, sizeof(ctx->custom_fps_text), locstr("%d FPS (Custom)"), *ctx->value_ref);
+    }
+    lv_dropdown_set_text(dropdown, ctx->custom_fps_text);
+}

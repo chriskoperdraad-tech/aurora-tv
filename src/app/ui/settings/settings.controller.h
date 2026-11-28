@@ -53,7 +53,7 @@ typedef struct {
     /** Launcher overlay: second AppBar row + dimmed body (embedded mode only). */
     lv_obj_t *embed_root;
     lv_obj_t *embed_appbar;
-    /** Launcher embed only: the inline Stream pane. Deleted before the view tree goes away. */
+    /** Launcher embed only: the inline main page. Deleted before the view tree goes away. */
     lv_fragment_t *embed_pane;
 
     /** Modal pane opened from the embedded AppBar (popup); destroyed when closed. */
@@ -81,6 +81,10 @@ lv_obj_t *settings_launcher_embedded_create(lv_fragment_t *self, lv_obj_t *paren
 
 extern const lv_fragment_class_t settings_controller_cls;
 extern const lv_fragment_class_t settings_pane_basic_cls;
-extern const lv_fragment_class_t settings_pane_host_cls;
 extern const lv_fragment_class_t settings_pane_input_cls;
-extern const lv_fragment_class_t settings_pane_experimental_cls;
+extern const lv_fragment_class_t settings_pane_streaming_cls;
+extern const lv_fragment_class_t settings_pane_advanced_cls;
+extern const lv_fragment_class_t settings_pane_debug_cls;
+
+/** A "More ..." row on the main page that opens the pane `cls` in a popup. */
+lv_obj_t *settings_add_submenu_row(settings_controller_t *c, lv_obj_t *parent, const lv_fragment_class_t *cls);

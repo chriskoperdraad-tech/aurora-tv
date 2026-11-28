@@ -415,7 +415,7 @@ msgstr "Gamepad"
 #: src/app/ui/settings/panes/input.pane.c:70
 #: src/app/ui/settings/panes/input.pane.c:111
 msgid "Analog stick deadzone"
-msgstr ""
+msgstr "Dode zone van de stick"
 
 #: src/app/ui/settings/panes/input.pane.c:74
 msgid "Note: Some games can enforce a larger deadzone than what Moonlight is configured to use."
@@ -571,3 +571,165 @@ msgstr "Spel afsluiten"
 msgid "Performance"
 msgstr "Prestaties"
 
+# Aurora Eigen: instellingen in de indeling van Nightjar (wens 4, stap 2b).
+msgid "More controls"
+msgstr "Meer bediening"
+
+msgid "Streaming"
+msgstr "Streamen"
+
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+msgid "Debug"
+msgstr "Debug"
+
+msgid "Recommended"
+msgstr "Aanbevolen"
+
+msgid "Custom"
+msgstr "Aangepast"
+
+msgid "Preset"
+msgstr "Voorinstelling"
+
+msgid "Resolution"
+msgstr "Resolutie"
+
+msgid "Frame rate"
+msgstr "Beeldsnelheid"
+
+msgid "Bitrate"
+msgstr "Bitrate"
+
+msgid "Codec"
+msgstr "Codec"
+
+msgid "Controls"
+msgstr "Bediening"
+
+msgid "Send Home button to the computer"
+msgstr "Home-knop naar de pc"
+
+msgid "On: the remote's Home button works as the Windows Home key during a stream. Off: it opens the TV home screen."
+msgstr "Aan: tijdens een stream gaat de Home-knop van de afstandsbediening naar de pc. Uit: hij opent het startscherm van de tv."
+
+msgid "Audio"
+msgstr "Geluid"
+
+msgid "Mute PC while streaming"
+msgstr "Pc dempen tijdens het streamen"
+
+msgid "App"
+msgstr "App"
+
+msgid "Game grid"
+msgstr "Raster met games"
+
+msgid "Reset all settings to defaults"
+msgstr "Alle instellingen terugzetten"
+
+msgid "More settings"
+msgstr "Meer instellingen"
+
+msgid "Reset settings"
+msgstr "Instellingen terugzetten"
+
+msgid "Restore all settings to defaults? Pairing is kept. You must reconnect the stream."
+msgstr "Alle instellingen terugzetten naar de standaardwaarden? De koppeling blijft. Daarna moet je de stream opnieuw verbinden."
+
+msgid "Reset"
+msgstr "Terugzetten"
+
+msgid "Adaptive bitrate"
+msgstr "Bitrate aanpassen aan de verbinding"
+
+msgid "Profile"
+msgstr "Profiel"
+
+msgid "Balanced"
+msgstr "Gebalanceerd"
+
+msgid "Quality"
+msgstr "Kwaliteit"
+
+msgid "Low latency"
+msgstr "Lage vertraging"
+
+msgid "Game"
+msgstr "Game"
+
+msgid "Quit the game when the stream ends"
+msgstr "Game afsluiten als de stream stopt"
+
+msgid "Resume a running game automatically"
+msgstr "Lopende game vanzelf hervatten"
+
+msgid "Optimize for streaming (SOPS)"
+msgstr "Game-instellingen aanpassen aan de stream (SOPS)"
+
+msgid "Full range YUV (SDR only)"
+msgstr "Volledig kleurbereik (alleen SDR)"
+
+msgid "Game mode"
+msgstr "Spelmodus van de tv"
+
+msgid "Stats overlay on start"
+msgstr "Statistieken bij het starten"
+
+msgid "Compact stats"
+msgstr "Compacte statistieken"
+
+msgid "Show logs"
+msgstr "Logboek tonen"
+
+msgid "Gamepad test"
+msgstr "Controllertest"
+
+msgid "Detect connected gamepads"
+msgstr "Aangesloten controllers zoeken"
+
+msgid "Test rumble"
+msgstr "Trillen testen"
+
+msgid "No gamepad connected."
+msgstr "Geen controller aangesloten."
+
+msgid "Gamepad touchpad"
+msgstr "Touchpad van de controller"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Send as touchpad"
+msgstr "Als touchpad"
+
+msgid "Send as mouse"
+msgstr "Als muis"
+
+msgid "Pointer speed"
+msgstr "Snelheid aanwijzer"
+
+msgid "Multi-touch gestures"
+msgstr "Gebaren met meer vingers"
+
+msgid "Natural scrolling"
+msgstr "Natuurlijk scrollen"
+
+msgid "Custom Resolution"
+msgstr "Eigen resolutie"
+
+msgid "Custom FPS"
+msgstr "Eigen beeldsnelheid"
+
+msgid "%d * %d (Custom)"
+msgstr "%d * %d (eigen)"
+
+msgid "%d FPS (Custom)"
+msgstr "%d FPS (eigen)"
+
+msgid "%.2f FPS (Custom)"
+msgstr "%.2f FPS (eigen)"
+
+msgid "Native"
+msgstr "tv"
