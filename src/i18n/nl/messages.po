@@ -786,3 +786,22 @@ msgstr "Het toetsenbord gaat vanzelf open"
 
 msgid "Disconnect; the game keeps running on the PC"
 msgstr "Verbinding verbreken; de game blijft op de pc draaien"
+
+# Aurora Eigen: menu tijdens de stream zoals de Control Center van Nightjar (wens 4, stap 4).
+msgid "Keyboard"
+msgstr "Toetsenbord"
+
+msgid "Stats while playing"
+msgstr "Statistieken tijdens het spelen"
+
+msgid "Return to stream"
+msgstr "Terug naar de stream"
+
+msgid "On"
+msgstr "Aan"
+
+msgid "Off"
+msgstr "Uit"
+
+msgid "BACK: return to the game"
+msgstr "TERUG: terug naar de game"

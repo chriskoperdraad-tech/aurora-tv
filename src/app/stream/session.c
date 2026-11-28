@@ -178,6 +178,10 @@ void session_toggle_vmouse(session_t *session) {
     session_input_set_vmouse_active(&session->input.vmouse, value);
 }
 
+bool session_is_vmouse_active(session_t *session) {
+    return session_input_is_vmouse_active(&session->input.vmouse);
+}
+
 void session_screen_keyboard_opened(session_t *session) {
     session_input_screen_keyboard_opened(&session->input);
 }

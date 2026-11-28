@@ -19,6 +19,11 @@ typedef struct {
     lv_obj_t *actions;
     lv_obj_t *kbd_btn, *vmouse_btn;
     lv_obj_t *suspend_btn, *quit_btn;
+    /* Control Center dock (Nightjar): the stats card and the row back to the stream, and the
+     * state lines of the switch cards. */
+    lv_obj_t *stats_card, *return_btn;
+    lv_obj_t *vmouse_state, *stats_state;
+    char app_name[128];
     lv_obj_t *stats;
     struct {
         lv_obj_t *header;
@@ -66,6 +71,9 @@ void streaming_styles_init(streaming_controller_t *controller);
 void streaming_styles_reset(streaming_controller_t *controller);
 
 void streaming_overlay_resized(streaming_controller_t *controller);
+
+/** Shows the current state of the dock's switch cards (virtual mouse, stats while playing). */
+void streaming_dock_refresh(streaming_controller_t *controller, bool vmouse_on, bool stats_on);
 
 bool streaming_overlay_shown();
 

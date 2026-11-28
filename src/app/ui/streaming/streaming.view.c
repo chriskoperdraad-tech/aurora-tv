@@ -10,6 +10,10 @@
 
 #include "lvgl/ext/lv_child_group.h"
 #include "lvgl/theme/lv_theme_moonlight.h"
+#include "lvgl/theme/lv_theme_moonlight_colors.h"
+
+/* Nightjar's color.dangerFill is not in our palette: a deep red for Quit game, the one red control. */
+#define DOCK_COLOR_DANGER 0xB3261E
 
 static lv_obj_t *stat_label(lv_obj_t *parent, const char *title);
 
@@ -24,6 +28,10 @@ static lv_obj_t *gfn_metric_box(lv_obj_t *parent, const char *unit, const char *
 static lv_obj_t *gfn_section_title(lv_obj_t *parent, const char *title);
 
 static lv_obj_t *gfn_kv_row(lv_obj_t *parent, const char *key);
+
+static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_label);
+
+static lv_obj_t *dock_row(lv_obj_t *parent, const char *name, bool danger);
 
 lv_obj_t *streaming_scene_create(lv_fragment_t *self, lv_obj_t *parent) {
     streaming_controller_t *controller = (streaming_controller_t *) self;
@@ -61,84 +69,78 @@ lv_obj_t *streaming_scene_create(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_clear_flag(video, LV_OBJ_FLAG_CLICKABLE);
     controller->video = video;
 
-    lv_obj_t *bottom_stack = lv_obj_create(overlay);
-    lv_obj_remove_style_all(bottom_stack);
-    lv_obj_set_width(bottom_stack, LV_PCT(100));
-    lv_obj_set_height(bottom_stack, LV_DPX(260));
-    lv_obj_align(bottom_stack, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_layout(bottom_stack, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(bottom_stack, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(bottom_stack, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_clear_flag(bottom_stack, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(bottom_stack, LV_OBJ_FLAG_EVENT_BUBBLE);
+    /* Control Center (Nightjar on TV): a dock at the right edge over the game. Cards on top,
+     * then Return to stream, Disconnect and Quit game, which is the one red control. */
+    lv_obj_t *dock = lv_obj_create(overlay);
+    lv_obj_remove_style_all(dock);
+    lv_obj_add_flag(dock, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(dock, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(dock, lv_disp_get_hor_res(disp) * 28 / 100, lv_disp_get_ver_res(disp) - LV_DPX(24) * 2);
+    lv_obj_align(dock, LV_ALIGN_RIGHT_MID, -LV_DPX(24), 0);
+    lv_obj_set_style_bg_color(dock, ml_color_hex(ML_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(dock, LV_OPA_90, 0);
+    lv_obj_set_style_border_color(dock, ml_color_hex(ML_COLOR_BORDER), 0);
+    lv_obj_set_style_border_width(dock, LV_DPX(1), 0);
+    lv_obj_set_style_radius(dock, LV_DPX(20), 0);
+    lv_obj_set_style_pad_all(dock, LV_DPX(20), 0);
+    lv_obj_set_style_pad_row(dock, LV_DPX(12), 0);
+    lv_obj_set_flex_flow(dock, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_event_cb(dock, cb_child_group_add, LV_EVENT_CHILD_CREATED, controller->group);
 
-    lv_obj_t *actions = lv_obj_create(bottom_stack);
-    lv_obj_remove_style_all(actions);
-    lv_obj_set_size(actions, LV_PCT(100), LV_DPX(200));
-    lv_obj_clear_flag(actions, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_layout(actions, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_gap(actions, LV_DPX(15), 0);
-    lv_obj_set_style_pad_all(actions, LV_DPX(20), 0);
-    static const lv_grad_dsc_t actions_grad = {
-            .dir = LV_GRAD_DIR_VER,
-            .stops = {
-                    {.color = {.ch ={0, 0, 0, 0}}, .frac = 0},
-                    {.color = {.ch ={0, 0, 0, 255}}, .frac = 255},
-            },
-            .stops_count = 2
-    };
-    lv_obj_set_style_bg_grad(actions, &actions_grad, 0);
-    // We need a non-opaque opacity to properly render the elements
-    lv_obj_set_style_bg_opa(actions, LV_OPA_COVER, 0);
-    lv_obj_add_flag(actions, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_event_cb(actions, cb_child_group_add, LV_EVENT_CHILD_CREATED, controller->group);
+    lv_obj_t *title = lv_label_create(dock);
+    lv_obj_set_width(title, LV_PCT(100));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(title, lv_theme_get_font_large(dock), 0);
+    lv_obj_set_style_text_color(title, ml_color_hex(ML_COLOR_TEXT), 0);
+    lv_label_set_text(title, controller->app_name);
 
-    lv_obj_t *kbd_btn = lv_btn_create(actions);
-    lv_obj_add_flag(kbd_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_style(kbd_btn, &controller->overlay_button_style, 0);
-    lv_obj_add_style(kbd_btn, &controller->overlay_button_style_focused, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_bg_color(kbd_btn, lv_palette_main(LV_PALETTE_BLUE), 0);
-    lv_obj_t *kbd_label = lv_label_create(kbd_btn);
-    lv_obj_add_style(kbd_label, &controller->overlay_button_label_style, 0);
-    lv_label_set_text(kbd_label, locstr("Full keyboard"));
+    lv_obj_t *hint_line = lv_label_create(dock);
+    lv_obj_set_width(hint_line, LV_PCT(100));
+    lv_label_set_long_mode(hint_line, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(hint_line, lv_theme_get_font_small(dock), 0);
+    lv_obj_set_style_text_color(hint_line, ml_color_hex(ML_COLOR_TEXT_MUTED), 0);
+    lv_label_set_text(hint_line, locstr("BACK: return to the game"));
 
-    lv_obj_t *vmouse_btn = lv_btn_create(actions);
-    lv_obj_add_flag(vmouse_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_style(vmouse_btn, &controller->overlay_button_style, 0);
-    lv_obj_add_style(vmouse_btn, &controller->overlay_button_style_focused, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_bg_color(vmouse_btn, lv_palette_main(LV_PALETTE_GREEN), 0);
-    lv_obj_t *vmouse_label = lv_label_create(vmouse_btn);
-    lv_obj_add_style(vmouse_label, &controller->overlay_button_label_style, 0);
-    lv_label_set_text(vmouse_label, locstr("Virtual Mouse"));
+    lv_obj_t *cards = lv_obj_create(dock);
+    lv_obj_remove_style_all(cards);
+    lv_obj_add_flag(cards, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(cards, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(cards, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(cards, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_gap(cards, LV_DPX(12), 0);
+    /* Room for the focus ring. */
+    lv_obj_set_style_pad_all(cards, LV_DPX(6), 0);
+    lv_obj_add_event_cb(cards, cb_child_group_add, LV_EVENT_CHILD_CREATED, controller->group);
 
-    lv_obj_t *actions_spacing = lv_obj_create(actions);
-    lv_obj_remove_style_all(actions_spacing);
-    lv_obj_set_flex_grow(actions_spacing, 1);
+    lv_obj_t *kbd_btn = dock_card(cards, locstr("Keyboard"), NULL);
+    lv_obj_t *vmouse_btn = dock_card(cards, locstr("Virtual mouse"), &controller->vmouse_state);
+    controller->stats_card = dock_card(cards, locstr("Stats while playing"), &controller->stats_state);
 
-    lv_obj_t *suspend_btn = lv_btn_create(actions);
-    lv_obj_add_flag(suspend_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_style(suspend_btn, &controller->overlay_button_style, 0);
-    lv_obj_add_style(suspend_btn, &controller->overlay_button_style_focused, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_bg_color(suspend_btn, lv_palette_main(LV_PALETTE_AMBER), 0);
-    lv_obj_t *suspend_lbl = lv_label_create(suspend_btn);
-    lv_obj_add_style(suspend_lbl, &controller->overlay_button_label_style, 0);
-    lv_label_set_text(suspend_lbl, locstr("Disconnect"));
+    lv_obj_t *spacer = lv_obj_create(dock);
+    lv_obj_remove_style_all(spacer);
+    lv_obj_clear_flag(spacer, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_width(spacer, LV_PCT(100));
+    lv_obj_set_flex_grow(spacer, 1);
 
-    lv_obj_t *exit_btn = lv_btn_create(actions);
-    lv_obj_add_flag(exit_btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_style(exit_btn, &controller->overlay_button_style, 0);
-    lv_obj_add_style(exit_btn, &controller->overlay_button_style_focused, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_bg_color(exit_btn, lv_palette_main(LV_PALETTE_RED), 0);
-    lv_obj_t *exit_lbl = lv_label_create(exit_btn);
-    lv_obj_add_style(exit_lbl, &controller->overlay_button_label_style, 0);
-    lv_label_set_text(exit_lbl, locstr("Quit game"));
+    lv_obj_t *rows = lv_obj_create(dock);
+    lv_obj_remove_style_all(rows);
+    lv_obj_add_flag(rows, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(rows, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(rows, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(rows, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(rows, LV_DPX(10), 0);
+    lv_obj_set_style_pad_all(rows, LV_DPX(6), 0);
+    lv_obj_add_event_cb(rows, cb_child_group_add, LV_EVENT_CHILD_CREATED, controller->group);
+
+    controller->return_btn = dock_row(rows, locstr("Return to stream"), false);
+    lv_obj_t *suspend_btn = dock_row(rows, locstr("Disconnect"), false);
+    lv_obj_t *exit_btn = dock_row(rows, locstr("Quit game"), true);
 
     streaming_stats_create(controller, overlay);
 
     lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
 
-    controller->actions = actions;
+    controller->actions = dock;
     controller->kbd_btn = kbd_btn;
     controller->vmouse_btn = vmouse_btn;
     controller->quit_btn = exit_btn;
@@ -199,7 +201,8 @@ void streaming_stats_create(streaming_controller_t *controller, lv_obj_t *parent
         lv_obj_set_style_pad_bottom(stats, LV_DPX(6), 0);
         lv_obj_set_style_pad_gap(stats, LV_DPX(2), 0);
         lv_obj_set_style_radius(stats, LV_DPX(6), 0);
-        lv_obj_align(stats, LV_ALIGN_TOP_RIGHT, -LV_DPX(12), LV_DPX(12));
+        /* Top left: the Control Center dock takes the right edge. */
+        lv_obj_align(stats, LV_ALIGN_TOP_LEFT, LV_DPX(12), LV_DPX(12));
         controller->stats_items.header = overlay_title(stats, locstr("Performance"), controller);
         lv_obj_set_flex_grow(controller->stats_items.header, 0);
         controller->stats_compact_label = NULL;
@@ -267,6 +270,92 @@ void streaming_styles_reset(streaming_controller_t *controller) {
 void streaming_overlay_resized(streaming_controller_t *controller) {
     lv_obj_update_layout(controller->actions);
     lv_obj_update_layout(controller->overlay);
+}
+
+static void dock_focus_style(lv_obj_t *btn) {
+    lv_obj_set_style_outline_color(btn, ml_color_hex(ML_COLOR_FOCUS), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(btn, LV_DPX(3), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_pad(btn, LV_DPX(3), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_opa(btn, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+}
+
+/* A card: short name and, for a switch, its state below. On, it wears the amber container
+ * (LV_STATE_CHECKED, set by streaming_dock_refresh()). */
+static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_label) {
+    lv_obj_t *card = lv_btn_create(parent);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_size(card, LV_PCT(47), LV_DPX(84));
+    lv_obj_set_style_radius(card, LV_DPX(14), 0);
+    lv_obj_set_style_pad_all(card, LV_DPX(12), 0);
+    lv_obj_set_style_bg_color(card, ml_color_hex(ML_COLOR_SURFACE_ALT), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(card, ml_color_hex(ML_COLOR_BORDER), 0);
+    lv_obj_set_style_border_width(card, LV_DPX(1), 0);
+    lv_obj_set_style_bg_color(card, ml_color_hex(ML_COLOR_PRIMARY_DIM), LV_STATE_CHECKED);
+    lv_obj_set_style_border_color(card, ml_color_hex(ML_COLOR_PRIMARY), LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(card, ml_color_hex(ML_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(card, ml_color_hex(ML_COLOR_ON_SELECTED), LV_STATE_CHECKED);
+    dock_focus_style(card);
+    lv_obj_set_layout(card, LV_LAYOUT_NONE);
+
+    lv_obj_t *label = lv_label_create(card);
+    lv_obj_set_width(label, LV_PCT(100));
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(label, lv_theme_get_font_normal(card), 0);
+    lv_label_set_text(label, name);
+    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    if (state_label != NULL) {
+        lv_obj_t *state = lv_label_create(card);
+        lv_obj_set_style_text_font(state, lv_theme_get_font_small(card), 0);
+        lv_obj_set_style_text_opa(state, LV_OPA_80, 0);
+        lv_label_set_text(state, "");
+        lv_obj_align(state, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+        *state_label = state;
+    }
+    return card;
+}
+
+/* A full-width row at the bottom of the dock. */
+static lv_obj_t *dock_row(lv_obj_t *parent, const char *name, bool danger) {
+    lv_obj_t *row = lv_btn_create(parent);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_size(row, LV_PCT(100), LV_DPX(52));
+    lv_obj_set_style_radius(row, LV_DPX(14), 0);
+    lv_obj_set_style_pad_hor(row, LV_DPX(18), 0);
+    lv_obj_set_style_bg_color(row, danger ? lv_color_hex(DOCK_COLOR_DANGER) : ml_color_hex(ML_COLOR_SURFACE_ALT), 0);
+    lv_obj_set_style_bg_color(row, danger ? lv_color_hex(DOCK_COLOR_DANGER) : ml_color_hex(ML_COLOR_SURFACE_HI),
+                              LV_STATE_FOCUSED);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(row, lv_color_white(), 0);
+    dock_focus_style(row);
+    lv_obj_t *label = lv_label_create(row);
+    lv_obj_set_style_text_font(label, lv_theme_get_font_normal(row), 0);
+    lv_label_set_text(label, name);
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
+    return row;
+}
+
+void streaming_dock_refresh(streaming_controller_t *controller, bool vmouse_on, bool stats_on) {
+    struct {
+        lv_obj_t *card, *state;
+        bool on;
+    } cards[] = {
+            {controller->vmouse_btn, controller->vmouse_state, vmouse_on},
+            {controller->stats_card, controller->stats_state, stats_on},
+    };
+    for (size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++) {
+        if (cards[i].card == NULL || cards[i].state == NULL) {
+            continue;
+        }
+        if (cards[i].on) {
+            lv_obj_add_state(cards[i].card, LV_STATE_CHECKED);
+        } else {
+            lv_obj_clear_state(cards[i].card, LV_STATE_CHECKED);
+        }
+        lv_label_set_text(cards[i].state, cards[i].on ? locstr("On") : locstr("Off"));
+    }
 }
 
 static lv_obj_t *gfn_metric_box(lv_obj_t *parent, const char *unit, const char *caption) {

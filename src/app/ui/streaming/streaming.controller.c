@@ -30,6 +30,10 @@ static void open_keyboard(lv_event_t *event);
 
 static void toggle_vmouse(lv_event_t *event);
 
+static void toggle_stats_card(lv_event_t *event);
+
+static void dock_refresh(streaming_controller_t *controller);
+
 static void stream_fragment_del_timer_cb(lv_timer_t *timer);
 
 static void hide_overlay(lv_event_t *event);
@@ -416,6 +420,8 @@ static void constructor(lv_fragment_t *self, void *args) {
 
     const streaming_scene_arg_t *arg = (streaming_scene_arg_t *) args;
     controller->global = arg->global;
+    snprintf(controller->app_name, sizeof(controller->app_name), "%s",
+             arg->app.name != NULL ? arg->app.name : "");
     if (app_session_begin(arg->global, &arg->uuid, &arg->app) != 0) {
         commons_log_error("Streaming", "Failed to start session");
         lv_async_call((lv_async_cb_t) lv_fragment_del, controller);
@@ -556,6 +562,8 @@ static void on_view_created(lv_fragment_t *self, lv_obj_t *view) {
     lv_obj_add_event_cb(controller->suspend_btn, suspend_streaming, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(controller->kbd_btn, open_keyboard, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(controller->vmouse_btn, toggle_vmouse, LV_EVENT_CLICKED, self);
+    lv_obj_add_event_cb(controller->return_btn, hide_overlay, LV_EVENT_CLICKED, self);
+    lv_obj_add_event_cb(controller->stats_card, toggle_stats_card, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(controller->base.obj, hide_overlay, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(controller->overlay, overlay_key_cb, LV_EVENT_KEY, controller);
     lv_obj_add_event_cb(controller->base.obj, on_cancel_key, LV_EVENT_CANCEL, controller);
@@ -650,6 +658,18 @@ static void on_obj_deleted(lv_fragment_t *self, lv_obj_t *view) {
     lv_obj_del(controller->detached_root);
 }
 
+static void dock_refresh(streaming_controller_t *controller) {
+    session_t *session = controller->global->session;
+    streaming_dock_refresh(controller, session != NULL && session_is_vmouse_active(session), overlay_pinned);
+}
+
+/* Stats while playing: the panel stays up (pinned) after the menu closes. */
+static void toggle_stats_card(lv_event_t *event) {
+    streaming_controller_t *controller = lv_event_get_user_data(event);
+    streaming_set_stats_pinned(controller, !overlay_pinned);
+    dock_refresh(controller);
+}
+
 static void exit_streaming(lv_event_t *event) {
     streaming_controller_t *self = lv_event_get_user_data(event);
     session_interrupt(self->global->session, true, STREAMING_INTERRUPT_USER);
@@ -725,11 +745,14 @@ static void open_keyboard(lv_event_t *event) {
     soft_keyboard_place_video(controller);
 }
 
+/* A switch card: it stays in the menu and shows its new state (Nightjar). */
 static void toggle_vmouse(lv_event_t *event) {
     streaming_controller_t *controller = lv_event_get_user_data(event);
-    hide_overlay(event);
     app_t *app = controller->global;
-    session_toggle_vmouse(app->session);
+    if (app->session != NULL) {
+        session_toggle_vmouse(app->session);
+    }
+    dock_refresh(controller);
 }
 
 static void stream_fragment_del_timer_cb(lv_timer_t *timer) {
@@ -751,6 +774,7 @@ bool show_overlay(streaming_controller_t *controller) {
     app_stop_text_input(&controller->global->ui.input);
 
     update_buttons_layout(controller);
+    dock_refresh(controller);
 
     return true;
 }
@@ -775,9 +799,10 @@ static void on_cancel_key(lv_event_t *event) {
 static void hide_overlay_impl(streaming_controller_t *controller) {
     app_input_set_button_points(&controller->global->ui.input, NULL);
     lv_obj_add_flag(controller->base.obj, LV_OBJ_FLAG_HIDDEN);
-    /* A pinned panel stays up while playing; don't leave the focus outline on it. */
+    /* A pinned panel stays up while playing; don't leave the focus outline on it. Back to the
+     * first card, not to Quit game. */
     if (stats_btn_focused(controller)) {
-        lv_group_focus_obj(controller->quit_btn);
+        lv_group_focus_obj(controller->kbd_btn);
     }
     if (!overlay_showing) {
         return;
@@ -791,26 +816,19 @@ static void hide_overlay(lv_event_t *event) {
     hide_overlay_impl((streaming_controller_t *) lv_event_get_user_data(event));
 }
 
+/* The dock is one list in group order: the cards, the three rows, then the stats panel's
+ * own two buttons. Up/Left go back, Down/Right go on. */
 static void overlay_key_cb(lv_event_t *e) {
     streaming_controller_t *controller = lv_event_get_user_data(e);
     lv_group_t *group = controller->group;
-    bool on_stats = stats_btn_focused(controller);
     switch (lv_event_get_key(e)) {
         case LV_KEY_LEFT:
+        case LV_KEY_UP:
             lv_group_focus_prev(group);
             break;
         case LV_KEY_RIGHT:
-            lv_group_focus_next(group);
-            break;
-        case LV_KEY_UP:
-            if (!on_stats) {
-                lv_group_focus_obj(controller->stats_pin);
-            }
-            break;
         case LV_KEY_DOWN:
-            if (on_stats) {
-                lv_group_focus_obj(controller->quit_btn);
-            }
+            lv_group_focus_next(group);
             break;
         default:
             break;
@@ -857,7 +875,7 @@ static void streaming_set_stats_pinned(streaming_controller_t *controller, bool 
         if (app_configuration->show_stats_compact) {
             lv_obj_align(stats, LV_ALIGN_TOP_LEFT, 0, 0);
         } else {
-            lv_obj_align(stats, LV_ALIGN_TOP_RIGHT, -LV_DPX(12), LV_DPX(12));
+            lv_obj_align(stats, LV_ALIGN_TOP_LEFT, LV_DPX(12), LV_DPX(12));
         }
         lv_obj_add_state(stats, LV_STATE_USER_1);
         lv_obj_add_state(controller->stats_pin, LV_STATE_CHECKED);
