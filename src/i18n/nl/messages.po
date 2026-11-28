@@ -79,7 +79,7 @@ msgstr "Toetsen afstandsbediening"
 
 #: src/app/ui/help/help.dialog.c:41
 msgid "More help"
-msgstr ""
+msgstr "Meer hulp"
 
 #: src/app/ui/help/help.dialog.c:42
 msgid "Open moonlight-tv Wiki"
@@ -761,3 +761,28 @@ msgstr "Hervatten"
 
 msgid "Show"
 msgstr "Tonen"
+
+# Aurora Eigen: eigen hulpvenster (wens 4).
+msgid "Not available"
+msgstr "Niet beschikbaar"
+
+msgid "Remote control"
+msgstr "Afstandsbediening"
+
+msgid "Windows key"
+msgstr "Windows-toets"
+
+msgid "Hold BACK"
+msgstr "Lang TERUG"
+
+msgid "Menu while streaming"
+msgstr "Menu tijdens het streamen"
+
+msgid "Text field on the PC"
+msgstr "Tekstveld op de pc"
+
+msgid "The keyboard opens by itself"
+msgstr "Het toetsenbord gaat vanzelf open"
+
+msgid "Disconnect; the game keeps running on the PC"
+msgstr "Verbinding verbreken; de game blijft op de pc draaien"

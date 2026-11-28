@@ -44,49 +44,59 @@ static bool wheel_handle_gridview(app_ui_input_t *input, const SDL_MouseWheelEve
     return true;
 }
 
+/* Scroll the nearest vertical scrollable ancestor (with room to scroll) of obj. */
+static bool wheel_scroll_ancestor(lv_obj_t *obj, const SDL_MouseWheelEvent *wheel) {
+    for (lv_obj_t *scrollable = obj; scrollable != NULL; scrollable = lv_obj_get_parent(scrollable)) {
+        if (!lv_obj_has_flag(scrollable, LV_OBJ_FLAG_SCROLLABLE) ||
+            !(lv_obj_get_scroll_dir(scrollable) & LV_DIR_VER)) {
+            continue;
+        }
+        const lv_coord_t overflow = lv_obj_get_scroll_top(scrollable) + lv_obj_get_scroll_bottom(scrollable);
+        if (overflow <= 0) {
+            continue;
+        }
+        /* Confirmed inverted on-device with the original mapping. Match
+         * wheel_handle_gridview's convention: wheel down (y > 0) reveals
+         * further/later content, same direction as paging forward. */
+        const lv_coord_t step = LV_MAX(lv_dpx(48), lv_obj_get_height(scrollable) / 6);
+        const lv_coord_t dy = (wheel->y > 0) ? step : -step;
+        /* LV_ANIM_OFF: track wheel input directly instead of queuing a
+         * ~200-400ms animated hop per tick, which felt sluggish/laggy
+         * when scrolling quickly (browser/native scrolling doesn't
+         * animate each discrete wheel tick either). */
+        lv_obj_scroll_by_bounded(scrollable, 0, dy, LV_ANIM_OFF);
+        return true;
+    }
+    return false;
+}
+
 /**
- * Scroll the nearest vertical scrollable ancestor of the focused object.
- * Prevents Magic Remote / mouse wheel from driving LVGL encoder focus navigation
- * on settings panes and host lists.
+ * Scroll what the Magic Remote points at, else the nearest vertical scrollable ancestor of the
+ * focused object. Prevents the wheel from driving LVGL encoder focus navigation on settings
+ * panes and host lists. Pointer first: in Settings the focus could sit outside the list
+ * (wheel did nothing until a popup had been opened and closed).
  */
 static bool wheel_handle_scrollable(app_ui_input_t *input, const SDL_MouseWheelEvent *wheel) {
     if (wheel->y == 0) {
         return false;
+    }
+    if ((app_ui_get_input_mode(input) & UI_INPUT_MODE_POINTER_FLAG) && input->pointer.indev != NULL) {
+        lv_point_t point;
+        lv_indev_get_point(input->pointer.indev, &point);
+        lv_obj_t *under = lv_indev_search_obj(lv_layer_top(), &point);
+        if (under == NULL) {
+            under = lv_indev_search_obj(lv_scr_act(), &point);
+        }
+        if (under != NULL && wheel_scroll_ancestor(under, wheel)) {
+            return true;
+        }
     }
     lv_group_t *group = app_input_get_group(input);
     if (group == NULL) {
         return false;
     }
     lv_obj_t *focused = lv_group_get_focused(group);
-    if (focused == NULL) {
-        return false;
-    }
-
-    lv_obj_t *scrollable = focused;
-    while (scrollable != NULL) {
-        if (lv_obj_has_flag(scrollable, LV_OBJ_FLAG_SCROLLABLE)) {
-            const lv_dir_t dir = lv_obj_get_scroll_dir(scrollable);
-            if (dir & LV_DIR_VER) {
-                const lv_coord_t overflow =
-                        lv_obj_get_scroll_top(scrollable) + lv_obj_get_scroll_bottom(scrollable);
-                if (overflow > 0) {
-                    /* Confirmed inverted on-device with the original mapping. Match
-                     * wheel_handle_gridview's convention: wheel down (y > 0) reveals
-                     * further/later content, same direction as paging forward. */
-                    const lv_coord_t step = LV_MAX(lv_dpx(48), lv_obj_get_height(scrollable) / 6);
-                    const lv_coord_t dy = (wheel->y > 0) ? step : -step;
-                    /* LV_ANIM_OFF: track wheel input directly instead of queuing a
-                     * ~200-400ms animated hop per tick, which felt sluggish/laggy
-                     * when scrolling quickly (browser/native scrolling doesn't
-                     * animate each discrete wheel tick either). */
-                    lv_obj_scroll_by_bounded(scrollable, 0, dy, LV_ANIM_OFF);
-                    return true;
-                }
-            }
-        }
-        scrollable = lv_obj_get_parent(scrollable);
-    }
-    return false;
+    return focused != NULL && wheel_scroll_ancestor(focused, wheel);
 }
 
 int lv_sdl_init_wheel(lv_indev_drv_t *drv, app_ui_input_t *input) {
