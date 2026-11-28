@@ -12,6 +12,8 @@ static bool fontset_load_mem(app_fontset_t *set, const char *name, const void *m
 
 static void fontset_destroy_fonts(app_fontset_t *fontset);
 
+static bool fontset_load_figtree(app_fontset_t *set);
+
 int app_font_init(app_fonts_t *fonts, int dpi) {
     app_fontset_t fontset = {
             .small_size = _LV_DPX_CALC(dpi, 14),
@@ -82,6 +84,24 @@ int app_font_init(app_fonts_t *fonts, int dpi) {
         pattern = NULL;
     }
 #endif
+    /* Eigen variant: Figtree first (Nightjar's typeface, 222 Latin glyphs); the system font found above, with
+     * its own locale fallback, stays behind it for every glyph Figtree lacks. Without Figtree, as before. */
+    app_fontset_t figtree = fontset;
+    figtree.fallback = NULL;
+    if (fontset_load_figtree(&figtree)) {
+        figtree.fallback = calloc(1, sizeof(app_fontset_t));
+        if (figtree.fallback != NULL) {
+            *figtree.fallback = fontset;
+            figtree.normal->fallback = fontset.normal;
+            figtree.large->fallback = fontset.large;
+            figtree.small->fallback = fontset.small;
+            fontset = figtree;
+        } else {
+            lv_ft_font_destroy(figtree.large);
+            lv_ft_font_destroy(figtree.normal);
+            lv_ft_font_destroy(figtree.small);
+        }
+    }
     fonts->fonts = fontset;
     fonts->icons = iconfonts;
     return 0;
@@ -153,11 +173,35 @@ static void fontset_destroy_fonts(app_fontset_t *fontset) {
     lv_ft_font_destroy(fontset->large);
     lv_ft_font_destroy(fontset->normal);
     lv_ft_font_destroy(fontset->small);
+    /* Figtree -> system font -> locale fallback: each level owns the next. */
     app_fontset_t *fallback = fontset->fallback;
-    if (fallback) {
+    while (fallback) {
+        app_fontset_t *next = fallback->fallback;
         lv_ft_font_destroy(fallback->large);
         lv_ft_font_destroy(fallback->normal);
         lv_ft_font_destroy(fallback->small);
         free(fallback);
+        fallback = next;
     }
+}
+
+/* Body and small text in Figtree 400, large text (titles) in Figtree 600. */
+static bool fontset_load_figtree(app_fontset_t *set) {
+    lv_ft_info_t sm = {.name = "Figtree-400", .mem = res_figtree_400_data, .mem_size = res_figtree_400_size,
+            .style = FT_FONT_STYLE_NORMAL, .weight = set->small_size};
+    lv_ft_info_t nm = {.name = "Figtree-400", .mem = res_figtree_400_data, .mem_size = res_figtree_400_size,
+            .style = FT_FONT_STYLE_NORMAL, .weight = set->normal_size};
+    lv_ft_info_t lg = {.name = "Figtree-600", .mem = res_figtree_600_data, .mem_size = res_figtree_600_size,
+            .style = FT_FONT_STYLE_NORMAL, .weight = set->large_size};
+    set->small = lv_ft_font_init(&sm) ? sm.font : NULL;
+    set->normal = lv_ft_font_init(&nm) ? nm.font : NULL;
+    set->large = lv_ft_font_init(&lg) ? lg.font : NULL;
+    if (set->small && set->normal && set->large) {
+        return true;
+    }
+    lv_ft_font_destroy(set->small);
+    lv_ft_font_destroy(set->normal);
+    lv_ft_font_destroy(set->large);
+    set->small = set->normal = set->large = NULL;
+    return false;
 }
