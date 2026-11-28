@@ -73,7 +73,7 @@ lv_obj_t *help_dialog_create(app_t *app) {
 
     pref_header(list, locstr("About"));
     if (app != NULL) {
-        add_about_line(list, locstr("App"), "Aurora Eigen");
+        add_about_line(list, locstr("App"), "Spark");
         add_about_line(list, locstr("Version"), APP_VERSION);
         add_about_line(list, locstr("Video decoder"), module_id(app->ss4s.selection.video_module));
         add_about_line(list, locstr("Audio backend"), module_id(app->ss4s.selection.audio_module));

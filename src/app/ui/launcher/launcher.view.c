@@ -123,7 +123,7 @@ lv_obj_t *launcher_win_create(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_t *title_label = lv_label_create(topbar);
     lv_obj_set_style_text_font(title_label, lv_theme_get_font_large(topbar), 0);
     lv_obj_set_style_text_color(title_label, ml_color_hex(ML_COLOR_TEXT), 0);
-    lv_label_set_text_static(title_label, "AURORA");
+    lv_label_set_text_static(title_label, "Spark");
 
     controller->profile_dropdown = lv_dropdown_create(topbar);
     /* Same footprint as the server selector: theme default dropdowns are much taller. */

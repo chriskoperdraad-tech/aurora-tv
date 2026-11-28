@@ -38,8 +38,8 @@ msgid "OK"
 msgstr "OK"
 
 #: src/app/app.c:278
-msgid "Quit Aurora?"
-msgstr "Moonlight afsluiten?"
+msgid "Quit Spark?"
+msgstr "Spark afsluiten?"
 
 #: src/app/app_settings.c:33
 msgid "Stereo"
