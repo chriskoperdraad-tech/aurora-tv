@@ -32,7 +32,7 @@
 /* One shelf: the grid gets this many fixed-width columns inside a container that scrolls
  * sideways (lv_gridview only scrolls vertically). Apps past it start a second row. */
 #define SHELF_MAX_COLUMNS 64
-/* The ambient is the whole cover squashed and blurred by the cover loader at this size
+/* The ambient is the cover cropped and blurred by the cover loader at this size
  * (COVERLOADER_AMBIENT_FLAG), then zoomed about 3x over the screen. */
 #define AMBIENT_W 640
 #define AMBIENT_H 360

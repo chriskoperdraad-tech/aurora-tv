@@ -435,8 +435,8 @@ static void ambient_box_blur(float *buf, float *tmp, int w, int h, int r) {
     }
 }
 
-/* Nightjar's ambient (client/design/README.md): the whole cover squashed to a small grid,
- * then blurred. Done here on the CPU, because the TV stretches a tiny texture with nearest
+/* Nightjar's ambient (client/design/README.md), blurred, but cropped to the output's shape
+ * instead of squashed (squashed, a portrait cover looked stretched sideways). Done here on the CPU, because the TV stretches a tiny texture with nearest
  * neighbour (blocks), whatever SDL_HINT_RENDER_SCALE_QUALITY says. The result is
  * target_width × target_height, smooth enough that LVGL may zoom it a few times. */
 static bool coverloader_make_ambient(coverloader_req_t *req, SDL_Surface *decoded) {
@@ -450,13 +450,21 @@ static bool coverloader_make_ambient(coverloader_req_t *req, SDL_Surface *decode
         SDL_FreeSurface(src);
         return false;
     }
-    /* 1. Average the cover into the grid. */
+    /* 1. Average the middle of the cover, at the output's aspect ratio, into the grid. */
+    int crop_w = src->w, crop_h = (int) ((int64_t) src->w * out_h / out_w);
+    if (crop_h > src->h) {
+        crop_h = src->h;
+        crop_w = (int) ((int64_t) src->h * out_w / out_h);
+    }
+    const int crop_x = (src->w - crop_w) / 2, crop_y = (src->h - crop_h) / 2;
     float grid[AMBIENT_GRID_H][AMBIENT_GRID_W][3];
     SDL_LockSurface(src);
     for (int gy = 0; gy < AMBIENT_GRID_H; gy++) {
-        const int y0 = gy * src->h / AMBIENT_GRID_H, y1 = LV_MAX(y0 + 1, (gy + 1) * src->h / AMBIENT_GRID_H);
+        const int y0 = crop_y + gy * crop_h / AMBIENT_GRID_H;
+        const int y1 = LV_MAX(y0 + 1, crop_y + (gy + 1) * crop_h / AMBIENT_GRID_H);
         for (int gx = 0; gx < AMBIENT_GRID_W; gx++) {
-            const int x0 = gx * src->w / AMBIENT_GRID_W, x1 = LV_MAX(x0 + 1, (gx + 1) * src->w / AMBIENT_GRID_W);
+            const int x0 = crop_x + gx * crop_w / AMBIENT_GRID_W;
+            const int x1 = LV_MAX(x0 + 1, crop_x + (gx + 1) * crop_w / AMBIENT_GRID_W);
             float acc[3] = {0, 0, 0};
             int n = 0;
             for (int y = y0; y < y1 && y < src->h; y++) {

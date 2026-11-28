@@ -23,6 +23,22 @@ static bool wheel_handle_gridview(app_ui_input_t *input, const SDL_MouseWheelEve
     if (focused == NULL || !lv_obj_check_type(focused, &lv_gridview_class)) {
         return false;
     }
+    lv_obj_t *parent = lv_obj_get_parent(focused);
+    if (parent != NULL && (lv_obj_get_scroll_dir(parent) & LV_DIR_HOR)) {
+        /* The home shelf: one row that scrolls sideways. Paging a row would jump to the last
+         * cover, so step one cover, the same way round as paging below (y > 0: back).
+         * Give the cover its ring: the wheel is key-like, and lv_gridview_focus() only sets
+         * FOCUS_KEY for a real keypress. */
+        int index = lv_gridview_get_focused_index(focused);
+        index = index < 0 ? 0 : index + (wheel->y > 0 ? -1 : 1);
+        if (lv_gridview_focus(focused, index)) {
+            lv_obj_t *item = lv_gridview_get_item_view(focused, index);
+            if (item != NULL) {
+                lv_obj_add_state(item, LV_STATE_FOCUS_KEY);
+            }
+        }
+        return true;
+    }
     /* Wheel up (y > 0 on webOS Magic Remote) pages toward earlier items. */
     lv_gridview_page(focused, wheel->y < 0);
     return true;
