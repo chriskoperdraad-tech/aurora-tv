@@ -297,7 +297,6 @@ static lv_obj_t *dock_card(lv_obj_t *parent, const char *name, lv_obj_t **state_
     lv_obj_set_style_text_color(card, ml_color_hex(ML_COLOR_TEXT), 0);
     lv_obj_set_style_text_color(card, ml_color_hex(ML_COLOR_ON_SELECTED), LV_STATE_CHECKED);
     dock_focus_style(card);
-    lv_obj_set_layout(card, LV_LAYOUT_NONE);
 
     lv_obj_t *label = lv_label_create(card);
     lv_obj_set_width(label, LV_PCT(100));
