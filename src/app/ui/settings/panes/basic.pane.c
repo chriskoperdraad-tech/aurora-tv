@@ -66,6 +66,7 @@ typedef struct {
 
     lv_obj_t *home_key_checkbox;
     lv_obj_t *virtual_mouse_checkbox;
+    lv_obj_t *keyboard_focus_checkbox;
     lv_obj_t *mute_pc_checkbox;
 
 #if FEATURE_I18N_LANGUAGE_SETTINGS
@@ -273,6 +274,10 @@ static void create_controls(basic_pane_t *pane, lv_obj_t *view) {
 #endif
     pane->virtual_mouse_checkbox = pref_checkbox(view, locstr("Virtual mouse"),
                                                  &app_configuration->virtual_mouse, false);
+    pane->keyboard_focus_checkbox = pref_checkbox(view, locstr("Keyboard opens at text fields"),
+                                                  &app_configuration->keyboard_follows_focus, false);
+    pref_desc_label(view, locstr("On: the keyboard opens by itself when a text field on the computer gets the focus. "
+                                 "Off: open it yourself. Takes effect from the next stream."), false);
     settings_add_submenu_row(pane->parent, view, &settings_pane_input_cls);
 }
 
@@ -446,6 +451,7 @@ static void reset_defaults_confirm_cb(lv_event_t *e) {
         sync_stream_controls(pane);
         sync_checkbox(pane->home_key_checkbox, app_configuration->home_key_to_host);
         sync_checkbox(pane->virtual_mouse_checkbox, app_configuration->virtual_mouse);
+        sync_checkbox(pane->keyboard_focus_checkbox, app_configuration->keyboard_follows_focus);
         sync_checkbox(pane->mute_pc_checkbox, !app_configuration->localaudio);
     }
     lv_msgbox_close_async(mbox);

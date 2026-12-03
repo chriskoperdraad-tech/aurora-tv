@@ -1,5 +1,6 @@
 #include "text_input_rl.h"
 
+#include "app.h"
 #include "logging.h"
 #include "util/bus.h"
 #include "util/user_event.h"
@@ -109,8 +110,15 @@ static void send_request(const char *why) {
 void text_input_rl_start(void) {
     have_serial = false;
     last_serial = 0;
-    active = true;
     SDL_AtomicSet(&reask_pending, 0);
+    reask_timer = 0;
+    /* Opt-in: without the setting the keyboard opens only by hand, and the host is not asked. */
+    if (app_configuration == NULL || !app_configuration->keyboard_follows_focus) {
+        active = false;
+        commons_log_info("TextInput", "Keyboard follows focus is off; not asking the host for text field notices");
+        return;
+    }
+    active = true;
     LiSetUnknownControlMessageCallback(on_control_message);
     LiSetMouseButtonHook(on_mouse_button);
     send_request("stream started");

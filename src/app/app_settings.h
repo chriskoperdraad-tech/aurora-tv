@@ -66,6 +66,9 @@ typedef struct app_settings_t {
     /** webOS: remote Home during a stream goes to the host as Windows Home (VK_HOME) instead of
      * opening the TV home screen. Off by default (TV behaviour, as before v1.3.1). */
     bool home_key_to_host;
+    /** Open the soft keyboard by itself when a text field on the PC gets the focus (Rubylight 0x553B).
+     * Off by default (opt-in): typing can come from elsewhere, such as a phone on Remote Input. */
+    bool keyboard_follows_focus;
     bool hdr;   /* HDR10 (PQ) over HEVC Main10 or AV1 Main10 when host and decoder support it */
     /** Negotiate HEVC/AV1 Main10 without requiring HDR (SDR 10-bit; less banding). */
     bool force_10bit;

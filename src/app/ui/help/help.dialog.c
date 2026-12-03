@@ -65,7 +65,9 @@ lv_obj_t *help_dialog_create(app_t *app) {
     add_key_line(list, locstr("LG Channels"), locstr("Disconnect; the game keeps running on the PC"));
     add_key_line(list, locstr("Rakuten TV"), locstr("Windows key"));
     add_key_line(list, locstr("Hold BACK"), locstr("Menu while streaming"));
-    add_key_line(list, locstr("Text field on the PC"), locstr("The keyboard opens by itself"));
+    if (app_configuration != NULL && app_configuration->keyboard_follows_focus) {
+        add_key_line(list, locstr("Text field on the PC"), locstr("The keyboard opens by itself"));
+    }
     add_url_button(list, locstr("Gamepad hotkeys"),
                    "https://github.com/mariotaku/moonlight-tv/wiki/Input-Shortcuts#gamepad");
     add_url_button(list, locstr("Remote controller keys"),

@@ -168,6 +168,7 @@ void settings_initialize(app_settings_t *config, char *conf_dir) {
     config->auto_adjust_bitrate = false;
     config->abr_mode = 0;
     config->game_mode = true;
+    config->keyboard_follows_focus = false;
 #if defined(TARGET_WEBOS)
     config->home_key_to_host = false;
     settings_apply_ntsc_preset_refresh(config, config->stream.fps);
@@ -236,6 +237,7 @@ bool settings_save(app_settings_t *config) {
     ini_write_bool(fp, "touchpad_natural_scroll", config->touchpad_natural_scroll);
     ini_write_int(fp, "stick_deadzone", config->stick_deadzone);
     ini_write_bool(fp, "home_key_to_host", config->home_key_to_host);
+    ini_write_bool(fp, "keyboard_follows_focus", config->keyboard_follows_focus);
 
     ini_write_section(fp, "video");
     ini_write_bool(fp, "hdr", config->hdr);
@@ -429,6 +431,8 @@ static int settings_parse(app_settings_t *config, const char *section, const cha
         }
     } else if (INI_NAME_MATCH("home_key_to_host")) {
         config->home_key_to_host = INI_IS_TRUE(value);
+    } else if (INI_NAME_MATCH("keyboard_follows_focus")) {
+        config->keyboard_follows_focus = INI_IS_TRUE(value);
     } else if (INI_FULL_MATCH("audio", "device")) {
         set_string(&config->audio_device, value);
     } else if (INI_NAME_MATCH("language")) {

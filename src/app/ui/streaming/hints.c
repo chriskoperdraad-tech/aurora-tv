@@ -1,4 +1,5 @@
 #include "hints.h"
+#include "app.h"
 #include "util/i18n.h"
 
 #include <SDL.h>
@@ -15,10 +16,12 @@ static const char *hints_list[HINTS_LEN] = {
 };
 
 const char *hints_obtain() {
+    /* The last tip only holds with "Keyboard opens at text fields" on. */
+    const int len = app_configuration != NULL && app_configuration->keyboard_follows_focus ? HINTS_LEN : HINTS_LEN - 1;
     static int hint_idx = -1;
     if (hint_idx < 0) {
-        hint_idx = (int) SDL_GetTicks() % HINTS_LEN;
-    } else if (++hint_idx >= HINTS_LEN) {
+        hint_idx = (int) SDL_GetTicks() % len;
+    } else if (++hint_idx >= len) {
         hint_idx = 0;
     }
 

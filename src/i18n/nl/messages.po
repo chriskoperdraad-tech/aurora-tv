@@ -614,6 +614,12 @@ msgstr "Home-knop naar de pc"
 msgid "On: the remote's Home button works as the Windows Home key during a stream. Off: it opens the TV home screen."
 msgstr "Aan: tijdens een stream gaat de Home-knop van de afstandsbediening naar de pc. Uit: hij opent het startscherm van de tv."
 
+msgid "Keyboard opens at text fields"
+msgstr "Toetsenbord vanzelf bij tekstvelden"
+
+msgid "On: the keyboard opens by itself when a text field on the computer gets the focus. Off: open it yourself. Takes effect from the next stream."
+msgstr "Aan: het toetsenbord gaat vanzelf open als op de pc een tekstveld de focus krijgt. Uit: je opent het zelf. Geldt vanaf de volgende stream."
+
 msgid "Audio"
 msgstr "Geluid"
 
