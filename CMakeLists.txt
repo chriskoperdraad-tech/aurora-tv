@@ -274,6 +274,14 @@ if (TARGET ss4s-module-smp-webos)
         endif ()
     endif ()
 endif ()
+# Own variant: pbnjson on webOS 3 has no jboolean_true/jboolean_false, which smp_player.c uses; without
+# them ss4s-smp-webos3 does not load on the C7 (see src/app/platform/webos/pbnjson_jboolean_compat.c).
+foreach (_smp_legacy_target ss4s-module-smp-webos3 ss4s-module-smp-webos4)
+    if (TARGET ${_smp_legacy_target})
+        target_sources(${_smp_legacy_target} PRIVATE
+                "${CMAKE_SOURCE_DIR}/src/app/platform/webos/pbnjson_jboolean_compat.c")
+    endif ()
+endforeach ()
 add_subdirectory(third_party/lvgl EXCLUDE_FROM_ALL)
 target_include_directories(lvgl PUBLIC ${CMAKE_SOURCE_DIR}/third_party/lvgl/src)
 target_include_directories(lvgl PRIVATE ${CMAKE_SOURCE_DIR}/src/app/util)
