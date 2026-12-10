@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <SDL_version.h>
+#include <SDL_timer.h>
 #include <Limelight.h>
 #include <assert.h>
 #include <ctype.h>
