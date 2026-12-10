@@ -51,6 +51,13 @@ typedef struct app_gamepad_state_t {
 #endif
     uint8_t lastBatteryState;
     uint8_t lastBatteryPercentage;
+    /* Lightbar colour from the host, sent to the pad at most every
+     * APP_GAMEPAD_LED_MIN_INTERVAL_MS (see app_input_gamepad_flush_leds). */
+    uint8_t led_pending[3];
+    bool led_has_pending;
+    uint8_t led_sent[3];
+    bool led_sent_valid;
+    uint32_t led_sent_at;
 #if TARGET_WEBOS
     /** Wired DualSense hidraw feedback; NULL when BT or open failed. */
     dualsense_usb_t *ds_usb;

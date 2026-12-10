@@ -33,8 +33,15 @@ void app_input_gamepad_rumble_triggers(app_input_t *input, unsigned short contro
 void app_input_gamepad_set_motion_event_state(app_input_t *input, unsigned short controllerNumber, uint8_t motionType,
                                               uint16_t reportRateHz);
 
+/** Minimum time between two lightbar updates sent to one pad (at most 10 per second). */
+#define APP_GAMEPAD_LED_MIN_INTERVAL_MS 100u
+
+/** Stores the host's lightbar colour; any thread. The pad gets it from app_input_gamepad_flush_leds. */
 void app_input_gamepad_set_controller_led(app_input_t *input, unsigned short controllerNumber, uint8_t r, uint8_t g,
                                           uint8_t b);
+
+/** Sends pending lightbar colours, rate-limited and only when changed. Main thread, every loop. */
+void app_input_gamepad_flush_leds(app_input_t *input);
 
 void app_input_gamepad_set_adaptive_triggers(app_input_t *input, unsigned short controllerNumber, uint8_t eventFlags,
                                              uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right);

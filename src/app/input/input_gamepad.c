@@ -365,11 +365,55 @@ void app_input_gamepad_set_controller_led(app_input_t *input, unsigned short con
     }
 #endif
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-    SDL_GameControllerSetLED(state->controller, r, g, b);
+    /* Games can animate the lightbar, and the host forwards every step (seen: up to
+     * ~90 per second). Sending each one makes a Bluetooth DualSense on webOS stop
+     * reporting input: the TV's stack sends them as SET_REPORTs and eventually two
+     * overlap. Keep only the latest colour here; app_input_gamepad_flush_leds sends it
+     * from the main loop at a limited rate. This callback runs on the connection
+     * thread, so only touch the pending fields under the joystick lock. */
+    SDL_LockJoysticks();
+    state->led_pending[0] = r;
+    state->led_pending[1] = g;
+    state->led_pending[2] = b;
+    state->led_has_pending = true;
+    SDL_UnlockJoysticks();
 #else
     (void) r;
     (void) g;
     (void) b;
+#endif
+}
+
+void app_input_gamepad_flush_leds(app_input_t *input) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    uint32_t now = SDL_GetTicks();
+    for (short i = 0; i < (short) input->max_num_gamepads; i++) {
+        app_gamepad_state_t *state = &input->gamepads[i];
+        if (state->instance_id == -1 || state->controller == NULL) {
+            continue;
+        }
+        uint8_t rgb[3];
+        SDL_LockJoysticks();
+        bool due = state->led_has_pending &&
+                   (!state->led_sent_valid || now - state->led_sent_at >= APP_GAMEPAD_LED_MIN_INTERVAL_MS);
+        if (due) {
+            memcpy(rgb, state->led_pending, sizeof(rgb));
+            state->led_has_pending = false;
+        }
+        SDL_UnlockJoysticks();
+        if (!due) {
+            continue;
+        }
+        if (state->led_sent_valid && memcmp(rgb, state->led_sent, sizeof(rgb)) == 0) {
+            continue; /* same colour: nothing to send */
+        }
+        SDL_GameControllerSetLED(state->controller, rgb[0], rgb[1], rgb[2]);
+        memcpy(state->led_sent, rgb, sizeof(rgb));
+        state->led_sent_valid = true;
+        state->led_sent_at = now;
+    }
+#else
+    (void) input;
 #endif
 }
 

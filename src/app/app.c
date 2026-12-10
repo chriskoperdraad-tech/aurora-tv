@@ -8,6 +8,7 @@
 
 #include "app.h"
 #include "config.h"
+#include "input/input_gamepad.h"
 
 #include "logging.h"
 #include "logging_ext_sdl.h"
@@ -341,6 +342,7 @@ void app_process_events(app_t *app) {
     if (app->session != NULL) {
         session_update_touchpad_tap_hold(app->session);
     }
+    app_input_gamepad_flush_leds(&app->input);
 }
 
 void app_quit_confirm() {
